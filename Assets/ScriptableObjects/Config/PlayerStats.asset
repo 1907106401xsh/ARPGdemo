@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5baa00b0e652272438b0864441f5a597, type: 3}
+  m_Name: PlayerStats
+  m_EditorClassIdentifier: 
+  maxHp: 130
+  invulnerabilityDuration: 0.35
+  moveSpeed: 5.6
+  guardMoveSpeed: 2.1
+  dashSpeed: 14
+  dashDuration: 0.2
+  dashCooldown: 0.85
+  attack1Damage: 24
+  attack2Damage: 38
+  attackRange: 1.65
+  attackRadius: 1.25
+  attackDuration: 0.28
+  comboWindow: 0.52
+  attackLungeSpeed: 4.2
+  criticalChance: 0.18
+  spinSkillDamage: 55
+  spinSkillRadius: 2.6
+  spinSkillCooldown: 4.2
+  guardDamageReduction: 0.75
+  perfectParryWindow: 0.26
+  parryStaggerDuration: 1.2

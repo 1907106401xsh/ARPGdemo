@@ -1,0 +1,535 @@
+using System.Collections;
+using UnityEngine;
+using TinySwordsARPG.Audio;
+using TinySwordsARPG.Combat;
+using TinySwordsARPG.Core;
+using TinySwordsARPG.Enemies;
+
+namespace TinySwordsARPG.Player
+{
+    [RequireComponent(typeof(Rigidbody2D), typeof(HealthSystem))]
+    public class PlayerController : MonoBehaviour
+    {
+        public static PlayerController Instance { get; private set; }
+
+        [Header("Config")]
+        [SerializeField] private PlayerStatsData stats;
+
+        [Header("References")]
+        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private Animator animator;
+        [SerializeField] private GameObject dashDustFxPrefab;
+        [SerializeField] private GameObject hitFxPrefab;
+        [SerializeField] private GameObject spinExplosionFxPrefab;
+
+        public HealthSystem Health { get; private set; }
+        public bool IsInPerfectParryWindow => _isGuarding && (Time.time - _guardStartTime) <= stats.perfectParryWindow;
+        public float DashCooldownNormalized => stats != null && stats.dashCooldown > 0f ? Mathf.Clamp01(_dashCooldownTimer / stats.dashCooldown) : 0f;
+        public float SpinCooldownNormalized => stats != null && stats.spinSkillCooldown > 0f ? Mathf.Clamp01(_spinCooldownTimer / stats.spinSkillCooldown) : 0f;
+        public float SpinCooldownRemaining => Mathf.Max(0f, _spinCooldownTimer);
+        public float DashCooldownRemaining => Mathf.Max(0f, _dashCooldownTimer);
+
+        private Rigidbody2D _rb;
+        private Vector2 _moveInput;
+        private Vector2 _facingDir = Vector2.right;
+        private Vector2 _knockbackVel;
+        private Vector3 _baseScale;
+
+        private bool _isDashing;
+        private float _dashTimer;
+        private float _dashCooldownTimer;
+        private Vector2 _dashDir;
+
+        private bool _isAttacking;
+        private float _attackTimer;
+        private int _comboStep;
+        private float _comboResetTimer;
+        private bool _queuedAttack;
+        private Vector2 _attackDir;
+
+        private bool _isGuarding;
+        private float _guardStartTime;
+
+        private float _spinCooldownTimer;
+        private float _damageMultiplier = 1f;
+        private float _footstepDustTimer;
+
+        private static readonly int AnimIsMoving = Animator.StringToHash("IsMoving");
+        private static readonly int AnimIsGuarding = Animator.StringToHash("IsGuarding");
+        private static readonly int AnimAttack1 = Animator.StringToHash("Attack1");
+        private static readonly int AnimAttack2 = Animator.StringToHash("Attack2");
+
+        private void Awake()
+        {
+            Instance = this;
+            _rb = GetComponent<Rigidbody2D>();
+            _rb.gravityScale = 0f;
+            _rb.freezeRotation = true;
+            _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+
+            Health = GetComponent<HealthSystem>();
+            if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            if (animator == null) animator = GetComponentInChildren<Animator>();
+            _baseScale = transform.localScale;
+
+            if (stats == null)
+            {
+                stats = ScriptableObject.CreateInstance<PlayerStatsData>();
+            }
+
+            Health.Initialize(stats.maxHp, stats.invulnerabilityDuration);
+            Health.GuardDamageReduction = stats.guardDamageReduction;
+            Health.ParryCheck = HandleParryCheck;
+            Health.OnDamaged += HandleDamaged;
+            Health.OnHealed += HandleHealed;
+            Health.OnDied += HandleDied;
+        }
+
+        private void OnEnable()
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnLevelUp += HandleLevelUp;
+            }
+        }
+
+        private void Start()
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnLevelUp -= HandleLevelUp;
+                GameManager.Instance.OnLevelUp += HandleLevelUp;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnLevelUp -= HandleLevelUp;
+            }
+        }
+
+        public void ConfigurePrefabs(PlayerStatsData statsAsset, GameObject dashDust, GameObject hitFx, GameObject spinFx)
+        {
+            if (statsAsset != null) stats = statsAsset;
+            dashDustFxPrefab = dashDust;
+            hitFxPrefab = hitFx;
+            spinExplosionFxPrefab = spinFx;
+        }
+
+        private void Update()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || !Health.IsAlive)
+            {
+                _moveInput = Vector2.zero;
+                _isGuarding = false;
+                Health.IsGuarding = false;
+                UpdateAnimator();
+                return;
+            }
+
+            if (_dashCooldownTimer > 0f) _dashCooldownTimer -= Time.deltaTime;
+            if (_spinCooldownTimer > 0f) _spinCooldownTimer -= Time.deltaTime;
+
+            if (_comboResetTimer > 0f)
+            {
+                _comboResetTimer -= Time.deltaTime;
+                if (_comboResetTimer <= 0f) _comboStep = 0;
+            }
+
+            // Movement input
+            float h = Input.GetAxisRaw("Horizontal");
+            float v = Input.GetAxisRaw("Vertical");
+            _moveInput = new Vector2(h, v).normalized;
+
+            if (_moveInput.sqrMagnitude > 0.01f && !_isAttacking && !_isDashing)
+            {
+                _facingDir = _moveInput;
+            }
+
+            // Guard / Parry input (RMB or K)
+            bool guardHeld = (Input.GetMouseButton(1) || Input.GetKey(KeyCode.K)) && !_isDashing && !_isAttacking;
+            if (guardHeld && !_isGuarding)
+            {
+                _guardStartTime = Time.time;
+                FaceAimDirection();
+                AudioManager.Instance?.PlayUIClick(0.75f);
+            }
+            _isGuarding = guardHeld;
+            Health.IsGuarding = _isGuarding;
+
+            // Dash input (Space or LeftShift)
+            if ((Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.LeftShift)) && !_isDashing && _dashCooldownTimer <= 0f)
+            {
+                StartDash();
+            }
+
+            // Whirlwind Spin Skill (Q or E)
+            if ((Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.E)) && !_isDashing && _spinCooldownTimer <= 0f)
+            {
+                PerformWhirlwindSkill();
+            }
+
+            // Primary Sword Attack (LMB or J)
+            bool attackPressed = Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.J);
+            if (attackPressed && !_isDashing)
+            {
+                if (_isAttacking)
+                {
+                    _queuedAttack = true;
+                }
+                else
+                {
+                    StartAttack();
+                }
+            }
+
+            // Timers
+            if (_isDashing)
+            {
+                _dashTimer -= Time.deltaTime;
+                if (_dashTimer <= 0f)
+                {
+                    _isDashing = false;
+                }
+            }
+
+            if (_isAttacking)
+            {
+                _attackTimer -= Time.deltaTime;
+                if (_attackTimer <= 0f)
+                {
+                    _isAttacking = false;
+                    if (_queuedAttack)
+                    {
+                        _queuedAttack = false;
+                        StartAttack();
+                    }
+                }
+            }
+
+            // Running footstep dust
+            if (!_isDashing && !_isAttacking && _moveInput.sqrMagnitude > 0.2f)
+            {
+                _footstepDustTimer -= Time.deltaTime;
+                if (_footstepDustTimer <= 0f)
+                {
+                    _footstepDustTimer = 0.32f;
+                    SpawnFx(dashDustFxPrefab, transform.position + new Vector3(0f, -0.35f, 0f), 0.55f);
+                }
+            }
+
+            UpdateVisualFacing();
+            UpdateAnimator();
+        }
+
+        private void FixedUpdate()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || !Health.IsAlive)
+            {
+                _rb.velocity = Vector2.zero;
+                return;
+            }
+
+            _knockbackVel = Vector2.Lerp(_knockbackVel, Vector2.zero, Time.fixedDeltaTime * 11f);
+
+            if (_isDashing)
+            {
+                _rb.velocity = _dashDir * stats.dashSpeed;
+            }
+            else if (_isAttacking)
+            {
+                float lungeFactor = Mathf.Clamp01(_attackTimer / Mathf.Max(0.01f, stats.attackDuration));
+                _rb.velocity = _attackDir * (stats.attackLungeSpeed * lungeFactor * 0.7f) + _moveInput * (stats.moveSpeed * 0.25f) + _knockbackVel;
+            }
+            else
+            {
+                float speed = _isGuarding ? stats.guardMoveSpeed : stats.moveSpeed;
+                _rb.velocity = _moveInput * speed + _knockbackVel;
+            }
+        }
+
+        private void StartDash()
+        {
+            _isDashing = true;
+            _isAttacking = false;
+            _isGuarding = false;
+            Health.IsGuarding = false;
+            _queuedAttack = false;
+
+            _dashTimer = stats.dashDuration;
+            _dashCooldownTimer = stats.dashCooldown;
+            _dashDir = _moveInput.sqrMagnitude > 0.01f ? _moveInput.normalized : _facingDir.normalized;
+            _facingDir = _dashDir;
+
+            Health.GrantInvulnerability(stats.dashDuration + 0.08f);
+            SpawnFx(dashDustFxPrefab, transform.position + new Vector3(0f, -0.3f, 0f), 0.95f);
+            AudioManager.Instance?.PlayDash();
+            StartCoroutine(ScalePopRoutine(1.14f, 0.88f, 0.16f));
+        }
+
+        private void StartAttack()
+        {
+            _isGuarding = false;
+            Health.IsGuarding = false;
+            _isAttacking = true;
+            _attackTimer = stats.attackDuration;
+
+            FaceAimDirection();
+            _attackDir = _facingDir;
+
+            _comboStep = (_comboStep == 1) ? 2 : 1;
+            _comboResetTimer = stats.comboWindow;
+
+            if (animator != null)
+            {
+                animator.ResetTrigger(AnimAttack1);
+                animator.ResetTrigger(AnimAttack2);
+                animator.SetTrigger(_comboStep == 1 ? AnimAttack1 : AnimAttack2);
+            }
+
+            if (_comboStep == 1)
+                AudioManager.Instance?.PlaySlash();
+            else
+                AudioManager.Instance?.PlayHeavySlash();
+
+            StartCoroutine(ApplySwordHitDelayed(_comboStep, 0.09f));
+        }
+
+        private IEnumerator ApplySwordHitDelayed(int step, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (!Health.IsAlive) yield break;
+
+            bool isFinisher = step == 2;
+            float reach = stats.attackRange * (isFinisher ? 1.15f : 1f);
+            float radius = stats.attackRadius * (isFinisher ? 1.2f : 1f);
+            Vector2 hitCenter = (Vector2)transform.position + _attackDir * (reach * 0.65f);
+
+            Collider2D[] hits = Physics2D.OverlapCircleAll(hitCenter, radius);
+            int hitCount = 0;
+
+            foreach (Collider2D col in hits)
+            {
+                if (col.gameObject == gameObject) continue;
+                EnemyBase enemy = col.GetComponent<EnemyBase>();
+                if (enemy == null || !enemy.IsAlive) continue;
+
+                bool isCrit = Random.value < stats.criticalChance || isFinisher;
+                int baseDmg = isFinisher ? stats.attack2Damage : stats.attack1Damage;
+                int finalDmg = Mathf.RoundToInt(baseDmg * _damageMultiplier * (isCrit ? 1.35f : 1f));
+
+                Vector2 dir = ((Vector2)enemy.transform.position - (Vector2)transform.position).normalized;
+                if (dir.sqrMagnitude < 0.01f) dir = _attackDir;
+
+                DamageInfo info = new DamageInfo
+                {
+                    Amount = finalDmg,
+                    KnockbackDirection = dir,
+                    KnockbackForce = isFinisher ? 8.5f : 5.2f,
+                    Attacker = gameObject,
+                    IsCritical = isCrit,
+                    IsProjectile = false
+                };
+
+                if (enemy.TakeDamage(info))
+                {
+                    hitCount++;
+                    GameManager.Instance?.RegisterHitCombo();
+                    SpawnFx(hitFxPrefab, enemy.transform.position + new Vector3(0f, 0.15f, 0f), isFinisher ? 0.85f : 0.65f);
+                }
+            }
+
+            if (hitCount > 0)
+            {
+                AudioManager.Instance?.PlayHit(isFinisher ? 1.0f : 0.85f);
+                HitStopManager.Instance?.Trigger(isFinisher ? 0.065f : 0.042f);
+                CameraRig2D.Instance?.AddShake(isFinisher ? 0.42f : 0.24f);
+            }
+        }
+
+        private void PerformWhirlwindSkill()
+        {
+            _spinCooldownTimer = stats.spinSkillCooldown;
+            _isGuarding = false;
+            Health.IsGuarding = false;
+            _isAttacking = true;
+            _attackTimer = 0.34f;
+            _attackDir = _facingDir;
+
+            if (animator != null)
+            {
+                animator.ResetTrigger(AnimAttack2);
+                animator.SetTrigger(AnimAttack2);
+            }
+
+            SpawnFx(spinExplosionFxPrefab, transform.position, 1.35f, new Color(0.75f, 0.94f, 1f, 0.92f));
+            AudioManager.Instance?.PlayExplosion();
+            CameraRig2D.Instance?.AddShake(0.55f);
+            StartCoroutine(ScalePopRoutine(1.22f, 1.22f, 0.22f));
+
+            Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, stats.spinSkillRadius);
+            int hitCount = 0;
+            foreach (Collider2D col in hits)
+            {
+                if (col.gameObject == gameObject) continue;
+                EnemyBase enemy = col.GetComponent<EnemyBase>();
+                if (enemy == null || !enemy.IsAlive) continue;
+
+                Vector2 dir = ((Vector2)enemy.transform.position - (Vector2)transform.position).normalized;
+                if (dir.sqrMagnitude < 0.01f) dir = Vector2.right;
+
+                int dmg = Mathf.RoundToInt(stats.spinSkillDamage * _damageMultiplier);
+                DamageInfo info = new DamageInfo
+                {
+                    Amount = dmg,
+                    KnockbackDirection = dir,
+                    KnockbackForce = 10.5f,
+                    Attacker = gameObject,
+                    IsCritical = true,
+                    IsProjectile = false
+                };
+
+                if (enemy.TakeDamage(info))
+                {
+                    hitCount++;
+                    GameManager.Instance?.RegisterHitCombo();
+                }
+            }
+
+            if (hitCount > 0)
+            {
+                HitStopManager.Instance?.Trigger(0.075f);
+            }
+        }
+
+        private bool HandleParryCheck(DamageInfo info)
+        {
+            if (!IsInPerfectParryWindow) return false;
+
+            NotifyParrySuccess(transform.position);
+            if (info.Attacker != null)
+            {
+                EnemyBase attackerEnemy = info.Attacker.GetComponent<EnemyBase>();
+                if (attackerEnemy != null)
+                {
+                    attackerEnemy.ApplyParryStagger(stats.parryStaggerDuration, (attackerEnemy.transform.position - transform.position).normalized);
+                }
+            }
+            return true;
+        }
+
+        public void NotifyParrySuccess(Vector3 pos)
+        {
+            AudioManager.Instance?.PlayParry();
+            HitStopManager.Instance?.Trigger(0.08f, 0.03f);
+            CameraRig2D.Instance?.AddShake(0.45f);
+            FloatingDamageText.Spawn(pos + new Vector3(0f, 0.8f, 0f), "PARRY!", new Color(1f, 0.9f, 0.32f), 1.25f);
+            SpawnFx(hitFxPrefab, pos, 0.9f, new Color(1f, 0.92f, 0.45f, 1f));
+            GameManager.Instance?.RegisterHitCombo();
+        }
+
+        private void HandleDamaged(DamageInfo info, int actualDamage, bool blocked)
+        {
+            _knockbackVel = info.KnockbackDirection * (blocked ? info.KnockbackForce * 0.35f : info.KnockbackForce);
+            CameraRig2D.Instance?.AddShake(blocked ? 0.18f : 0.45f);
+            AudioManager.Instance?.PlayHit(blocked ? 0.6f : 1.0f);
+
+            string msg = blocked ? $"-{actualDamage} BLOCK" : $"-{actualDamage}";
+            Color color = blocked ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 0.38f, 0.36f);
+            FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.7f, 0f), msg, color, blocked ? 0.9f : 1.05f);
+        }
+
+        private void HandleHealed(int amount)
+        {
+            FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.75f, 0f), $"+{amount} HP", new Color(0.42f, 1f, 0.55f), 1.05f);
+            StartCoroutine(ScalePopRoutine(1.16f, 1.16f, 0.16f));
+        }
+
+        private void HandleLevelUp(int newLevel)
+        {
+            _damageMultiplier = 1f + (newLevel - 1) * 0.15f;
+            Health.IncreaseMaxHp(20, true);
+            Health.Heal(35);
+            SpawnFx(spinExplosionFxPrefab, transform.position, 1.2f, new Color(1f, 0.92f, 0.42f, 0.95f));
+            FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.05f, 0f), $"LEVEL {newLevel}!", new Color(1f, 0.92f, 0.35f), 1.3f);
+            StartCoroutine(ScalePopRoutine(1.24f, 1.24f, 0.25f));
+        }
+
+        private void HandleDied()
+        {
+            _isAttacking = false;
+            _isDashing = false;
+            _isGuarding = false;
+            _rb.velocity = Vector2.zero;
+            SpawnFx(spinExplosionFxPrefab, transform.position, 1.1f);
+            GameManager.Instance?.TriggerDefeat();
+        }
+
+        public void TriggerPickupPop()
+        {
+            StartCoroutine(ScalePopRoutine(1.22f, 1.22f, 0.16f));
+        }
+
+        private void FaceAimDirection()
+        {
+            if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+            {
+                Camera cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 mouseWorld = cam.ScreenToWorldPoint(Input.mousePosition);
+                    Vector2 toMouse = (Vector2)(mouseWorld - transform.position);
+                    if (toMouse.sqrMagnitude > 0.04f)
+                    {
+                        _facingDir = toMouse.normalized;
+                        return;
+                    }
+                }
+            }
+
+            if (_moveInput.sqrMagnitude > 0.01f)
+            {
+                _facingDir = _moveInput.normalized;
+            }
+        }
+
+        private void UpdateVisualFacing()
+        {
+            if (spriteRenderer != null && Mathf.Abs(_facingDir.x) > 0.05f)
+            {
+                spriteRenderer.flipX = _facingDir.x < 0f;
+            }
+        }
+
+        private void UpdateAnimator()
+        {
+            if (animator == null) return;
+            bool moving = _moveInput.sqrMagnitude > 0.01f && !_isAttacking && !_isDashing;
+            animator.SetBool(AnimIsMoving, moving);
+            animator.SetBool(AnimIsGuarding, _isGuarding);
+        }
+
+        private void SpawnFx(GameObject prefab, Vector3 pos, float scale, Color? tint = null)
+        {
+            if (prefab == null) return;
+            GameObject go = Instantiate(prefab, pos, Quaternion.identity);
+            go.transform.localScale = Vector3.one * scale;
+            if (tint.HasValue)
+            {
+                SpriteRenderer sr = go.GetComponent<SpriteRenderer>();
+                if (sr != null) sr.color = tint.Value;
+            }
+        }
+
+        private IEnumerator ScalePopRoutine(float peakX, float peakY, float duration)
+        {
+            float half = duration * 0.5f;
+            Vector3 peak = new Vector3(_baseScale.x * peakX, _baseScale.y * peakY, _baseScale.z);
+            yield return Ease.Tween(half, t => transform.localScale = Vector3.LerpUnclamped(_baseScale, peak, t), Ease.OutBack, false);
+            yield return Ease.Tween(half, t => transform.localScale = Vector3.Lerp(_baseScale, peak, 1f - t), Ease.OutCubic, false);
+            transform.localScale = _baseScale;
+        }
+    }
+}
