@@ -28,12 +28,35 @@ namespace TinySwordsARPG.World
         [SerializeField] private ItemData secretRewardItem;
 
         public NpcRole Role => npcRole;
-        public string NpcName => npcName;
-        public string PromptAction => promptAction;
+        public string NpcName => GetLocalizedName();
+        public string PromptAction => GetLocalizedPrompt();
 
         private GameObject _promptBadge;
+        private Text _promptLabel;
         private bool _claimedSecret;
         private float _healCooldown;
+
+        private string GetLocalizedName()
+        {
+            switch (npcRole)
+            {
+                case NpcRole.MerchantShop: return L10n.Get("npc_merchant_name", npcName);
+                case NpcRole.SanctuaryHealer: return L10n.Get("npc_healer_name", npcName);
+                case NpcRole.SecretDuckShrine: return L10n.Get("npc_duck_name", npcName);
+                default: return npcName;
+            }
+        }
+
+        private string GetLocalizedPrompt()
+        {
+            switch (npcRole)
+            {
+                case NpcRole.MerchantShop: return L10n.Get("npc_merchant_prompt", promptAction);
+                case NpcRole.SanctuaryHealer: return L10n.Get("npc_healer_prompt", promptAction);
+                case NpcRole.SecretDuckShrine: return L10n.Get("npc_duck_prompt", promptAction);
+                default: return promptAction;
+            }
+        }
 
         public void Configure(NpcRole role, string title, string prompt, float radius, GameObject fx = null, ItemData reward = null)
         {
@@ -48,6 +71,20 @@ namespace TinySwordsARPG.World
         private void Start()
         {
             BuildWorldPrompt();
+            L10n.OnLanguageChanged += HandleLanguageChanged;
+        }
+
+        private void OnDestroy()
+        {
+            L10n.OnLanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage lang)
+        {
+            if (_promptLabel != null)
+            {
+                _promptLabel.text = $"{NpcName}\n{PromptAction}";
+            }
         }
 
         private void Update()
@@ -110,7 +147,7 @@ namespace TinySwordsARPG.World
                         Instantiate(healFxPrefab, PlayerController.Instance.transform.position, Quaternion.identity);
                     }
                     AudioManager.Instance?.PlayHeal(1.0f);
-                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.15f, 0f), "SANCTUARY BLESSING!", new Color(0.55f, 1f, 0.72f), 1.15f);
+                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.15f, 0f), L10n.Get("fx_sanctuary_heal"), new Color(0.55f, 1f, 0.72f), 1.15f);
                     break;
 
                 case NpcRole.SecretDuckShrine:
@@ -122,7 +159,7 @@ namespace TinySwordsARPG.World
                         InventorySystem.Instance?.AddItem(secretRewardItem, 1);
                     }
                     AudioManager.Instance?.PlayLevelUp();
-                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.0f, 0f), "LUCKY DUCK! +120 GOLD!", new Color(1f, 0.92f, 0.28f), 1.25f);
+                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.0f, 0f), L10n.Get("fx_lucky_duck"), new Color(1f, 0.92f, 0.28f), 1.25f);
                     if (_promptBadge != null) _promptBadge.SetActive(false);
                     break;
             }
@@ -161,12 +198,13 @@ namespace TinySwordsARPG.World
             tRt.offsetMax = Vector2.zero;
 
             Text t = txtGo.AddComponent<Text>();
-            t.font = FloatingDamageText.GetFont();
-            t.text = $"{npcName}\n{promptAction}";
+            t.font = L10n.GetCjkFont();
+            t.text = $"{NpcName}\n{PromptAction}";
             t.fontSize = 20;
             t.fontStyle = FontStyle.Bold;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = new Color(1f, 0.94f, 0.65f, 1f);
+            _promptLabel = t;
 
             _promptBadge.SetActive(false);
         }

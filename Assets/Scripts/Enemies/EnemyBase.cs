@@ -7,6 +7,7 @@ using TinySwordsARPG.Combat;
 using TinySwordsARPG.Core;
 using TinySwordsARPG.Inventory;
 using TinySwordsARPG.Player;
+using TinySwordsARPG.World;
 
 namespace TinySwordsARPG.Enemies
 {
@@ -50,6 +51,7 @@ namespace TinySwordsARPG.Enemies
             Rb.gravityScale = 0f;
             Rb.freezeRotation = true;
             Rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            Rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             HomePosition = transform.position;
 
             Health = GetComponent<HealthSystem>();
@@ -148,7 +150,21 @@ namespace TinySwordsARPG.Enemies
             }
 
             Vector2 sep = ComputeSeparation();
-            Rb.velocity = moveVel + sep + KnockbackVel;
+            Vector2 finalVel = moveVel + sep + KnockbackVel;
+            Vector2 nextPos = Rb.position + finalVel * Time.fixedDeltaTime;
+            if (!WorldLandBounds.IsPointOnDryLand(nextPos))
+            {
+                Vector2 tryX = new Vector2(nextPos.x, Rb.position.y);
+                Vector2 tryY = new Vector2(Rb.position.x, nextPos.y);
+                if (WorldLandBounds.IsPointOnDryLand(tryX)) finalVel.y = 0f;
+                else if (WorldLandBounds.IsPointOnDryLand(tryY)) finalVel.x = 0f;
+                else
+                {
+                    finalVel = Vector2.zero;
+                    Rb.MovePosition(WorldLandBounds.ClampToDryLand(Rb.position));
+                }
+            }
+            Rb.velocity = finalVel;
 
             if (animator != null)
             {

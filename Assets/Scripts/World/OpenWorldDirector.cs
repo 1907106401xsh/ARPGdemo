@@ -16,6 +16,9 @@ namespace TinySwordsARPG.World
         public Rect worldBounds;
         public Color themeColor = Color.white;
         public bool isSafeZone;
+
+        public string LocalizedName => L10n.Get($"zone_{zoneId}_name", displayName);
+        public string LocalizedSubtitle => L10n.Get($"zone_{zoneId}_sub", subtitle);
     }
 
     [Serializable]
@@ -76,6 +79,19 @@ namespace TinySwordsARPG.World
 
             RecalculateObjectives();
             UpdateCurrentZone(forceNotify: true);
+            L10n.OnLanguageChanged += HandleLanguageChanged;
+        }
+
+        private void OnDestroy()
+        {
+            L10n.OnLanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage lang)
+        {
+            RecalculateObjectives();
+            if (CurrentZone != null) OnZoneChanged?.Invoke(CurrentZone);
+            if (ActiveBoss != null) OnActiveBossChanged?.Invoke(ActiveBoss);
         }
 
         public void ConfigureWorld(List<WorldZoneInfo> zoneList, List<WorldCampDefinition> campList)
@@ -151,7 +167,8 @@ namespace TinySwordsARPG.World
             {
                 camp.isCleared = true;
                 RecalculateObjectives();
-                OnMilestoneBanner?.Invoke($"LIBERATED: {camp.campTitle.ToUpper()}!");
+                string campLocalized = L10n.Get(camp.campId, camp.campTitle);
+                OnMilestoneBanner?.Invoke(L10n.Format("banner_liberated_fmt", campLocalized));
 
                 if (!_victoryTriggered && ClearedObjectives >= TotalObjectives && TotalObjectives > 0)
                 {
@@ -177,8 +194,8 @@ namespace TinySwordsARPG.World
             }
             ClearedObjectives = cleared;
             string label = cleared >= total && total > 0
-                ? "ALL REGIONS LIBERATED · FREE ROAM"
-                : $"STRONGHOLDS CLEARED: {cleared} / {total}";
+                ? L10n.Get("obj_all_cleared")
+                : L10n.Format("obj_progress_fmt", cleared, total);
             OnObjectiveProgressChanged?.Invoke(cleared, total, label);
         }
     }

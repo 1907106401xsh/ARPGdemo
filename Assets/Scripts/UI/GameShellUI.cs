@@ -27,7 +27,18 @@ namespace TinySwordsARPG.UI
         [SerializeField] private Image screenFlashOverlay;
         [SerializeField] private Image transitionFadeOverlay;
 
-        [Header("Settings Sliders")]
+        [Header("Settings Controls")]
+        [SerializeField] private Button langToggleButton;
+        [SerializeField] private Text langValueText;
+        [SerializeField] private Button displayModePrevBtn;
+        [SerializeField] private Button displayModeNextBtn;
+        [SerializeField] private Text displayModeValueText;
+        [SerializeField] private Button resolutionPrevBtn;
+        [SerializeField] private Button resolutionNextBtn;
+        [SerializeField] private Text resolutionValueText;
+        [SerializeField] private Button fpsPrevBtn;
+        [SerializeField] private Button fpsNextBtn;
+        [SerializeField] private Text fpsValueText;
         [SerializeField] private Slider musicSlider;
         [SerializeField] private Slider sfxSlider;
         [SerializeField] private Text musicValText;
@@ -36,6 +47,8 @@ namespace TinySwordsARPG.UI
         [Header("Buttons")]
         [SerializeField] private Button startButton;
         [SerializeField] private Button titleSettingsButton;
+        [SerializeField] private Button titleLangQuickButton;
+        [SerializeField] private Text titleLangQuickLabel;
         [SerializeField] private Button resumeButton;
         [SerializeField] private Button pauseSettingsButton;
         [SerializeField] private Button pauseRestartButton;
@@ -51,9 +64,13 @@ namespace TinySwordsARPG.UI
             GameObject title, Text prompt, GameObject pause, GameObject settings, GameObject end,
             Text endTitle, Text endStats, Button continueBtn, GameObject toastRoot, Text toastText,
             Image flashOverlay, Image fadeOverlay,
+            Button langBtn, Text langVal,
+            Button dispPrev, Button dispNext, Text dispVal,
+            Button resPrev, Button resNext, Text resVal,
+            Button fpsPrev, Button fpsNext, Text fpsVal,
             Slider musicSld, Slider sfxSld, Text musicTxt, Text sfxTxt,
-            Button startBtn, Button titleSetBtn, Button resumeBtn, Button pauseSetBtn,
-            Button pauseRestartBtn, Button pauseTitleBtn, Button setBackBtn,
+            Button startBtn, Button titleSetBtn, Button titleLangBtn, Text titleLangLbl,
+            Button resumeBtn, Button pauseSetBtn, Button pauseRestartBtn, Button pauseTitleBtn, Button setBackBtn,
             Button endRestartBtn, Button endTitleBtn)
         {
             titlePanel = title;
@@ -68,12 +85,27 @@ namespace TinySwordsARPG.UI
             bannerToastText = toastText;
             screenFlashOverlay = flashOverlay;
             transitionFadeOverlay = fadeOverlay;
+
+            langToggleButton = langBtn;
+            langValueText = langVal;
+            displayModePrevBtn = dispPrev;
+            displayModeNextBtn = dispNext;
+            displayModeValueText = dispVal;
+            resolutionPrevBtn = resPrev;
+            resolutionNextBtn = resNext;
+            resolutionValueText = resVal;
+            fpsPrevBtn = fpsPrev;
+            fpsNextBtn = fpsNext;
+            fpsValueText = fpsVal;
+
             musicSlider = musicSld;
             sfxSlider = sfxSld;
             musicValText = musicTxt;
             sfxValText = sfxTxt;
             startButton = startBtn;
             titleSettingsButton = titleSetBtn;
+            titleLangQuickButton = titleLangBtn;
+            titleLangQuickLabel = titleLangLbl;
             resumeButton = resumeBtn;
             pauseSettingsButton = pauseSetBtn;
             pauseRestartButton = pauseRestartBtn;
@@ -87,6 +119,7 @@ namespace TinySwordsARPG.UI
         {
             if (startButton != null) startButton.onClick.AddListener(OnStartClicked);
             if (titleSettingsButton != null) titleSettingsButton.onClick.AddListener(() => OpenSettings(true));
+            if (titleLangQuickButton != null) titleLangQuickButton.onClick.AddListener(OnToggleLanguageClicked);
             if (resumeButton != null) resumeButton.onClick.AddListener(() => GameManager.Instance?.ResumeGame());
             if (pauseSettingsButton != null) pauseSettingsButton.onClick.AddListener(() => OpenSettings(false));
             if (pauseRestartButton != null) pauseRestartButton.onClick.AddListener(() => GameManager.Instance?.RestartRun());
@@ -96,10 +129,18 @@ namespace TinySwordsARPG.UI
             if (endRestartButton != null) endRestartButton.onClick.AddListener(() => GameManager.Instance?.RestartRun());
             if (endTitleButton != null) endTitleButton.onClick.AddListener(() => GameManager.Instance?.ReturnToTitle());
 
+            // Settings display, FPS, language controls
+            if (langToggleButton != null) langToggleButton.onClick.AddListener(OnToggleLanguageClicked);
+            if (displayModePrevBtn != null) displayModePrevBtn.onClick.AddListener(() => StepDisplayMode(-1));
+            if (displayModeNextBtn != null) displayModeNextBtn.onClick.AddListener(() => StepDisplayMode(1));
+            if (resolutionPrevBtn != null) resolutionPrevBtn.onClick.AddListener(() => StepResolution(-1));
+            if (resolutionNextBtn != null) resolutionNextBtn.onClick.AddListener(() => StepResolution(1));
+            if (fpsPrevBtn != null) fpsPrevBtn.onClick.AddListener(() => StepFps(-1));
+            if (fpsNextBtn != null) fpsNextBtn.onClick.AddListener(() => StepFps(1));
+
             if (musicSlider != null)
             {
                 musicSlider.value = AudioManager.MusicVolume;
-                UpdateSliderLabels();
                 musicSlider.onValueChanged.AddListener(v =>
                 {
                     AudioManager.Instance?.SetMusicVolume(v);
@@ -110,7 +151,6 @@ namespace TinySwordsARPG.UI
             if (sfxSlider != null)
             {
                 sfxSlider.value = AudioManager.SfxVolume;
-                UpdateSliderLabels();
                 sfxSlider.onValueChanged.AddListener(v =>
                 {
                     AudioManager.Instance?.SetSfxVolume(v);
@@ -134,6 +174,14 @@ namespace TinySwordsARPG.UI
                 OpenWorldDirector.Instance.OnMilestoneBanner += HandleWorldMilestone;
             }
 
+            if (DisplaySettingsManager.Instance != null)
+            {
+                DisplaySettingsManager.Instance.OnDisplaySettingsChanged += RefreshSettingsLabels;
+            }
+            L10n.OnLanguageChanged += HandleLanguageChanged;
+
+            RefreshSettingsLabels();
+
             if (transitionFadeOverlay != null)
             {
                 StartCoroutine(FadeOverlayRoutine(1f, 0f, 0.35f));
@@ -152,6 +200,11 @@ namespace TinySwordsARPG.UI
                 OpenWorldDirector.Instance.OnZoneChanged -= HandleZoneChanged;
                 OpenWorldDirector.Instance.OnMilestoneBanner -= HandleWorldMilestone;
             }
+            if (DisplaySettingsManager.Instance != null)
+            {
+                DisplaySettingsManager.Instance.OnDisplaySettingsChanged -= RefreshSettingsLabels;
+            }
+            L10n.OnLanguageChanged -= HandleLanguageChanged;
         }
 
         private void Update()
@@ -171,6 +224,58 @@ namespace TinySwordsARPG.UI
                 {
                     OnStartClicked();
                 }
+            }
+        }
+
+        private void OnToggleLanguageClicked()
+        {
+            L10n.ToggleLanguage();
+            AudioManager.Instance?.PlayUIClick();
+            RefreshSettingsLabels();
+        }
+
+        private void StepDisplayMode(int delta)
+        {
+            DisplaySettingsManager.Instance?.StepWindowMode(delta);
+            AudioManager.Instance?.PlayUIClick();
+            RefreshSettingsLabels();
+        }
+
+        private void StepResolution(int delta)
+        {
+            DisplaySettingsManager.Instance?.StepResolution(delta);
+            AudioManager.Instance?.PlayUIClick();
+            RefreshSettingsLabels();
+        }
+
+        private void StepFps(int delta)
+        {
+            DisplaySettingsManager.Instance?.StepFpsLimit(delta);
+            AudioManager.Instance?.PlayUIClick();
+            RefreshSettingsLabels();
+        }
+
+        private void HandleLanguageChanged(GameLanguage lang)
+        {
+            RefreshSettingsLabels();
+            if (endPanel != null && endPanel.activeSelf && GameManager.Instance != null)
+            {
+                PopulateEndScreen(GameManager.Instance.State == GameState.Won);
+            }
+        }
+
+        private void RefreshSettingsLabels()
+        {
+            UpdateSliderLabels();
+            string langText = L10n.Get("set_lang_name");
+            if (langValueText != null) langValueText.text = langText;
+            if (titleLangQuickLabel != null) titleLangQuickLabel.text = L10n.Current == GameLanguage.SimplifiedChinese ? "语言：简体中文 / EN" : "LANG: ENGLISH / 中文";
+
+            if (DisplaySettingsManager.Instance != null)
+            {
+                if (displayModeValueText != null) displayModeValueText.text = DisplaySettingsManager.Instance.GetWindowModeLabel();
+                if (resolutionValueText != null) resolutionValueText.text = DisplaySettingsManager.Instance.GetResolutionLabel();
+                if (fpsValueText != null) fpsValueText.text = DisplaySettingsManager.Instance.GetFpsLabel();
             }
         }
 
@@ -202,7 +307,7 @@ namespace TinySwordsARPG.UI
             if (settingsPanel != null) settingsPanel.SetActive(true);
             if (musicSlider != null) musicSlider.SetValueWithoutNotify(AudioManager.MusicVolume);
             if (sfxSlider != null) sfxSlider.SetValueWithoutNotify(AudioManager.SfxVolume);
-            UpdateSliderLabels();
+            RefreshSettingsLabels();
         }
 
         private void CloseSettings()
@@ -242,7 +347,7 @@ namespace TinySwordsARPG.UI
         {
             if (endBannerTitle != null)
             {
-                endBannerTitle.text = won ? "ARCHIPELAGO LIBERATED!" : "FALLEN IN BATTLE";
+                endBannerTitle.text = L10n.Get(won ? "end_victory" : "end_defeat");
                 endBannerTitle.color = won ? new Color(1f, 0.88f, 0.35f) : new Color(1f, 0.42f, 0.38f);
             }
 
@@ -258,12 +363,7 @@ namespace TinySwordsARPG.UI
                 int secs = Mathf.FloorToInt(gm.RunElapsedTime % 60f);
                 int cleared = OpenWorldDirector.Instance != null ? OpenWorldDirector.Instance.ClearedObjectives : 0;
                 int total = OpenWorldDirector.Instance != null ? OpenWorldDirector.Instance.TotalObjectives : 4;
-                endStatsText.text =
-                    $"FINAL SCORE:  {gm.Score}\n" +
-                    $"GOLD TREASURY:  {gm.Gold} G\n" +
-                    $"ENEMIES SLAIN:  {gm.Kills}\n" +
-                    $"HERO LEVEL:  LV.{gm.Level}\n" +
-                    $"STRONGHOLDS:  {cleared} / {total}   ·   TIME {mins:00}:{secs:00}";
+                endStatsText.text = L10n.Format("end_stats_fmt", gm.Score, gm.Gold, gm.Kills, gm.Level, cleared, total, mins, secs);
             }
 
             if (endPanel != null)
@@ -280,7 +380,7 @@ namespace TinySwordsARPG.UI
         private void HandleZoneChanged(WorldZoneInfo zone)
         {
             if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || zone == null) return;
-            ShowMilestoneToast($"{zone.displayName.ToUpper()}  ·  {zone.subtitle.ToUpper()}", zone.themeColor, new Color(zone.themeColor.r, zone.themeColor.g, zone.themeColor.b, 0.12f));
+            ShowMilestoneToast($"{zone.LocalizedName}  ·  {zone.LocalizedSubtitle}", zone.themeColor, new Color(zone.themeColor.r, zone.themeColor.g, zone.themeColor.b, 0.12f));
         }
 
         private void HandleWorldMilestone(string banner)
@@ -290,7 +390,7 @@ namespace TinySwordsARPG.UI
 
         private void HandleLevelUp(int newLevel)
         {
-            ShowMilestoneToast($"LEVEL {newLevel} REACHED!  +20 MAX HP  ·  +15% ATK", new Color(1f, 0.92f, 0.38f), new Color(1f, 0.9f, 0.35f, 0.38f));
+            ShowMilestoneToast(L10n.Format("banner_levelup_fmt", newLevel), new Color(1f, 0.92f, 0.38f), new Color(1f, 0.9f, 0.35f, 0.38f));
         }
 
         private void ShowMilestoneToast(string message, Color textColor, Color flashColor)

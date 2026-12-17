@@ -87,7 +87,7 @@ namespace TinySwordsARPG.World
             {
                 GameManager.Instance?.AddGold(value);
                 AudioManager.Instance?.PlayPickupGold();
-                FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+{value} GOLD", new Color(1f, 0.88f, 0.28f), 0.9f);
+                FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), L10n.Format("fx_gold_fmt", value), new Color(1f, 0.88f, 0.28f), 0.9f);
             }
             else if (pickupType == PickupType.Meat)
             {
@@ -98,7 +98,7 @@ namespace TinySwordsARPG.World
                 else if (bagItemData != null && InventorySystem.Instance != null)
                 {
                     InventorySystem.Instance.AddItem(bagItemData, 1);
-                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+1 {bagItemData.displayName}", new Color(0.72f, 1f, 0.65f), 0.9f);
+                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+1 {bagItemData.LocalizedName}", new Color(0.72f, 1f, 0.65f), 0.9f);
                 }
                 else
                 {
@@ -110,7 +110,7 @@ namespace TinySwordsARPG.World
             {
                 InventorySystem.Instance?.AddItem(bagItemData, value);
                 AudioManager.Instance?.PlayPickupGold();
-                FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+{value} {bagItemData.displayName}", new Color(0.95f, 0.92f, 0.45f), 0.95f);
+                FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+{value} {bagItemData.LocalizedName}", new Color(0.95f, 0.92f, 0.45f), 0.95f);
             }
 
             if (pickupFxPrefab != null)

@@ -52,7 +52,7 @@ namespace TinySwordsARPG.UI
         {
             if (zoneLabel != null && zone != null)
             {
-                zoneLabel.text = zone.displayName.ToUpper();
+                zoneLabel.text = zone.LocalizedName;
             }
         }
 

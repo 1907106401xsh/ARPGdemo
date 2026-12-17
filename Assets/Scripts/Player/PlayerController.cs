@@ -76,6 +76,7 @@ namespace TinySwordsARPG.Player
             _rb.gravityScale = 0f;
             _rb.freezeRotation = true;
             _rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            _rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
 
             Health = GetComponent<HealthSystem>();
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -256,20 +257,45 @@ namespace TinySwordsARPG.Player
             _knockbackVel = Vector2.Lerp(_knockbackVel, Vector2.zero, Time.fixedDeltaTime * 11f);
             float runSpeed = EffectiveMoveSpeed;
 
+            Vector2 desiredVel;
             if (_isDashing)
             {
-                _rb.velocity = _dashDir * stats.dashSpeed;
+                desiredVel = _dashDir * stats.dashSpeed;
             }
             else if (_isAttacking)
             {
                 float lungeFactor = Mathf.Clamp01(_attackTimer / Mathf.Max(0.01f, stats.attackDuration));
-                _rb.velocity = _attackDir * (stats.attackLungeSpeed * lungeFactor * 0.7f) + _moveInput * (runSpeed * 0.25f) + _knockbackVel;
+                desiredVel = _attackDir * (stats.attackLungeSpeed * lungeFactor * 0.7f) + _moveInput * (runSpeed * 0.25f) + _knockbackVel;
             }
             else
             {
                 float speed = _isGuarding ? stats.guardMoveSpeed : runSpeed;
-                _rb.velocity = _moveInput * speed + _knockbackVel;
+                desiredVel = _moveInput * speed + _knockbackVel;
             }
+
+            // Guarantee player never steps onto water even during dash or knockback
+            Vector2 nextPos = _rb.position + desiredVel * Time.fixedDeltaTime;
+            if (!WorldLandBounds.IsPointOnDryLand(nextPos))
+            {
+                Vector2 tryX = new Vector2(nextPos.x, _rb.position.y);
+                Vector2 tryY = new Vector2(_rb.position.x, nextPos.y);
+                if (WorldLandBounds.IsPointOnDryLand(tryX))
+                {
+                    desiredVel.y = 0f;
+                }
+                else if (WorldLandBounds.IsPointOnDryLand(tryY))
+                {
+                    desiredVel.x = 0f;
+                }
+                else
+                {
+                    desiredVel = Vector2.zero;
+                    Vector2 safe = WorldLandBounds.ClampToDryLand(_rb.position);
+                    _rb.MovePosition(safe);
+                }
+            }
+
+            _rb.velocity = desiredVel;
         }
 
         private void StartDash()
@@ -464,7 +490,7 @@ namespace TinySwordsARPG.Player
             AudioManager.Instance?.PlayParry();
             HitStopManager.Instance?.Trigger(0.08f, 0.03f);
             CameraRig2D.Instance?.AddShake(0.45f);
-            FloatingDamageText.Spawn(pos + new Vector3(0f, 0.8f, 0f), "PARRY!", new Color(1f, 0.9f, 0.32f), 1.25f);
+            FloatingDamageText.Spawn(pos + new Vector3(0f, 0.8f, 0f), L10n.Get("fx_parry"), new Color(1f, 0.9f, 0.32f), 1.25f);
             SpawnFx(hitFxPrefab, pos, 0.9f, new Color(1f, 0.92f, 0.45f, 1f));
             GameManager.Instance?.RegisterHitCombo();
         }
@@ -475,7 +501,7 @@ namespace TinySwordsARPG.Player
             CameraRig2D.Instance?.AddShake(blocked ? 0.18f : 0.45f);
             AudioManager.Instance?.PlayHit(blocked ? 0.6f : 1.0f);
 
-            string msg = blocked ? $"-{actualDamage} BLOCK" : $"-{actualDamage}";
+            string msg = blocked ? L10n.Format("fx_block_fmt", actualDamage) : $"-{actualDamage}";
             Color color = blocked ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 0.38f, 0.36f);
             FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.7f, 0f), msg, color, blocked ? 0.9f : 1.05f);
         }
@@ -492,7 +518,7 @@ namespace TinySwordsARPG.Player
             Health.IncreaseMaxHp(20, true);
             Health.Heal(40);
             SpawnFx(spinExplosionFxPrefab, transform.position, 1.2f, new Color(1f, 0.92f, 0.42f, 0.95f));
-            FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.05f, 0f), $"LEVEL {newLevel}!", new Color(1f, 0.92f, 0.35f), 1.3f);
+            FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.05f, 0f), L10n.Format("fx_level_fmt", newLevel), new Color(1f, 0.92f, 0.35f), 1.3f);
             StartCoroutine(ScalePopRoutine(1.24f, 1.24f, 0.25f));
         }
 

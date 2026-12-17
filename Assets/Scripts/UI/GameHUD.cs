@@ -170,7 +170,7 @@ namespace TinySwordsARPG.UI
                     dashCooldownOverlay.fillAmount = norm;
                     if (dashStatusText != null)
                     {
-                        dashStatusText.text = norm > 0.02f ? $"{PlayerController.Instance.DashCooldownRemaining:0.0}s" : "READY";
+                        dashStatusText.text = norm > 0.02f ? $"{PlayerController.Instance.DashCooldownRemaining:0.0}s" : L10n.Get("hud_ready");
                     }
                 }
                 if (spinCooldownOverlay != null)
@@ -179,7 +179,7 @@ namespace TinySwordsARPG.UI
                     spinCooldownOverlay.fillAmount = norm;
                     if (spinStatusText != null)
                     {
-                        spinStatusText.text = norm > 0.02f ? $"{PlayerController.Instance.SpinCooldownRemaining:0.0}s" : "READY";
+                        spinStatusText.text = norm > 0.02f ? $"{PlayerController.Instance.SpinCooldownRemaining:0.0}s" : L10n.Get("hud_ready");
                     }
                 }
             }
@@ -191,7 +191,7 @@ namespace TinySwordsARPG.UI
                 interactHintRoot.SetActive(show);
                 if (show && interactHintText != null)
                 {
-                    interactHintText.text = $"{npc.NpcName.ToUpper()}  ·  {npc.PromptAction}";
+                    interactHintText.text = $"{npc.NpcName}  ·  {npc.PromptAction}";
                 }
             }
         }
@@ -233,7 +233,7 @@ namespace TinySwordsARPG.UI
             if (comboRoot != null) comboRoot.SetActive(combo >= 2);
             if (comboText != null && combo >= 2)
             {
-                comboText.text = $"{combo}x COMBO!";
+                comboText.text = L10n.Format("hud_combo_fmt", combo);
             }
         }
 
@@ -252,7 +252,10 @@ namespace TinySwordsARPG.UI
             if (bossBarRoot != null) bossBarRoot.SetActive(boss != null);
             if (boss != null)
             {
-                if (bossNameText != null) bossNameText.text = boss.Data != null ? boss.Data.displayName.ToUpper() : "COMMANDER";
+                if (bossNameText != null)
+                {
+                    bossNameText.text = GetLocalizedBossName(boss.Data);
+                }
                 _targetBossFill = (float)boss.Health.CurrentHp / Mathf.Max(1, boss.Health.MaxHp);
                 if (bossHpFillImage != null) bossHpFillImage.fillAmount = _targetBossFill;
                 boss.Health.OnHealthChanged += HandleBossHealthChanged;
@@ -262,6 +265,16 @@ namespace TinySwordsARPG.UI
         private void HandleBossHealthChanged(int cur, int max)
         {
             _targetBossFill = Mathf.Clamp01((float)cur / Mathf.Max(1, max));
+        }
+
+        private string GetLocalizedBossName(EnemyData data)
+        {
+            if (data == null) return L10n.Get("boss_black");
+            if (data.displayName.Contains("Timber")) return L10n.Get("boss_yellow", data.displayName);
+            if (data.displayName.Contains("Crimson")) return L10n.Get("boss_red", data.displayName);
+            if (data.displayName.Contains("Violet")) return L10n.Get("boss_purple", data.displayName);
+            if (data.displayName.Contains("Black")) return L10n.Get("boss_black", data.displayName);
+            return data.displayName;
         }
     }
 }

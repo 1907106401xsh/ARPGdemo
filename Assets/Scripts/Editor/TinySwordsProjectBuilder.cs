@@ -110,6 +110,14 @@ namespace TinySwordsARPG.EditorTools
             // 7. Construct 5-Biome Open-World MainGame.unity scene
             BuildOpenWorldScene(biomes, anims, items, prefabs);
 
+            // 8. Validate bilingual localization table completeness
+            int keyCount = TinySwordsARPG.Core.L10n.ValidateCompleteness(out int emptyEntries);
+            Debug.Log($"[TinySwordsBuilder] L10n completeness check: {keyCount} keys verified, {emptyEntries} empty entries.");
+            if (emptyEntries > 0)
+            {
+                throw new Exception($"Localization table has {emptyEntries} missing/empty entries!");
+            }
+
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
         }
@@ -955,7 +963,7 @@ namespace TinySwordsARPG.EditorTools
                 sr.sprite = LoadOrderedSprites($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Idle.png").FirstOrDefault();
                 sr.sortingLayerName = "Entities";
                 Animator anim = go.AddComponent<Animator>(); anim.runtimeAnimatorController = anims.PlayerWarrior;
-                Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+                Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
                 CircleCollider2D col = go.AddComponent<CircleCollider2D>(); col.radius = 0.42f; col.offset = new Vector2(0f, 0.08f);
                 go.AddComponent<YSortRenderer>();
                 go.AddComponent<HealthSystem>();
@@ -1018,7 +1026,7 @@ namespace TinySwordsARPG.EditorTools
             sr.sprite = LoadOrderedSprites(idleSheet).FirstOrDefault();
             sr.sortingLayerName = "Entities";
             Animator anim = go.AddComponent<Animator>(); anim.runtimeAnimatorController = ctrl;
-            Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             CircleCollider2D col = go.AddComponent<CircleCollider2D>(); col.radius = colliderRadius; col.offset = new Vector2(0f, 0.1f);
             go.AddComponent<YSortRenderer>();
             go.AddComponent<HealthSystem>();
@@ -1074,14 +1082,6 @@ namespace TinySwordsARPG.EditorTools
             Tilemap groundMap = CreateTilemapChild(gridGo.transform, "Tilemap_Ground", "Ground", 0);
             Tilemap cliffMap = CreateTilemapChild(gridGo.transform, "Tilemap_Cliffs", "Ground", 2);
 
-            // Water collision map: automatically blocks walking into ocean while leaving all 5 islands & 4 bridges 100% open!
-            GameObject waterColGo = new GameObject("Tilemap_WaterCollider");
-            waterColGo.transform.SetParent(gridGo.transform, false);
-            Tilemap waterColMap = waterColGo.AddComponent<Tilemap>();
-            Rigidbody2D wcRb = waterColGo.AddComponent<Rigidbody2D>(); wcRb.bodyType = RigidbodyType2D.Static;
-            TilemapCollider2D wcCol = waterColGo.AddComponent<TilemapCollider2D>(); wcCol.usedByComposite = true;
-            CompositeCollider2D wcComp = waterColGo.AddComponent<CompositeCollider2D>(); wcComp.geometryType = CompositeCollider2D.GeometryType.Polygons;
-
             HashSet<Vector2Int> landCells = new HashSet<Vector2Int>();
 
             void PaintRect(int x0, int x1, int y0, int y1, BiomeTileSet b, bool edges = true)
@@ -1136,24 +1136,17 @@ namespace TinySwordsARPG.EditorTools
             PaintCliff(-11, -4, 5, biomes.Biomes[0]);    // Blue Bastion Keep Ridge (NW of center hub so North bridge stays wide open!)
             PaintCliff(-7, 6, -34, biomes.Biomes[4]);    // Obsidian Citadel Boss Dais
 
-            // 4. Fill Ocean & Exact Ocean Shoreline Colliders
+            // 4. Fill Ocean Background
             for (int x = -60; x <= 60; x++)
             {
                 for (int y = -48; y <= 48; y++)
                 {
-                    Vector3Int cell = new Vector3Int(x, y, 0);
-                    waterMap.SetTile(cell, biomes.Water);
-                    if (!landCells.Contains(new Vector2Int(x, y)))
-                    {
-                        // Only place collision tiles within 2 tiles of land to keep collider lightweight and crisp
-                        bool nearLand = false;
-                        for (int dx = -1; dx <= 1 && !nearLand; dx++)
-                            for (int dy = -1; dy <= 1 && !nearLand; dy++)
-                                if (landCells.Contains(new Vector2Int(x + dx, y + dy))) nearLand = true;
-                        if (nearLand) waterColMap.SetTile(cell, biomes.Water);
-                    }
+                    waterMap.SetTile(new Vector3Int(x, y, 0), biomes.Water);
                 }
             }
+
+            // 5. Exact Inset Shoreline BoxColliders (inset ~0.8 units from outer grass edge so characters stay strictly on dry land!)
+            BuildInsetShorelineColliders();
 
             // --- Ocean Foam, Water Rocks & Clouds ---
             GameObject oceanDeco = new GameObject("OceanAtmosphere");
@@ -1353,8 +1346,10 @@ namespace TinySwordsARPG.EditorTools
             playerObj.transform.position = new Vector3(0f, -0.5f, 0f);
             camRig.SetTarget(playerObj.transform);
 
-            // --- Core Managers + Inventory + OpenWorldDirector ---
+            // --- Core Managers + DisplaySettings + WorldLandBounds + Inventory + OpenWorldDirector ---
             GameObject sysRoot = new GameObject("GameSystems");
+            sysRoot.AddComponent<DisplaySettingsManager>();
+            sysRoot.AddComponent<WorldLandBounds>();
             sysRoot.AddComponent<GameManager>();
             sysRoot.AddComponent<HitStopManager>();
             sysRoot.AddComponent<InventorySystem>().ConfigureCatalog(items.IronBlade, items.RoastMeat, items.ShopStock);
@@ -1396,6 +1391,54 @@ namespace TinySwordsARPG.EditorTools
             string scenePath = "Assets/Scenes/MainGame.unity";
             EditorSceneManager.SaveScene(scene, scenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(scenePath, true) };
+        }
+
+        private static void BuildInsetShorelineColliders()
+        {
+            // Exact ocean barrier slabs inset to match WorldLandBounds dry-land rects
+            // Bridges remain wide open: E/W bridges at y in [-2.1, 3.1], N/S bridges at x in [-2.1, 3.1]
+            GameObject root = new GameObject("ShorelineColliders");
+
+            void AddOceanSlab(string name, float xMin, float xMax, float yMin, float yMax)
+            {
+                GameObject go = new GameObject(name);
+                go.transform.SetParent(root.transform, false);
+                go.transform.position = new Vector3((xMin + xMax) * 0.5f, (yMin + yMax) * 0.5f, 0f);
+                BoxCollider2D bc = go.AddComponent<BoxCollider2D>();
+                bc.size = new Vector2(xMax - xMin, yMax - yMin);
+            }
+
+            // Four inner-sea quadrants between Center Hub and the 4 outer islands (also act as bridge guardrails!)
+            AddOceanSlab("Sea_NE_Corner",  15.2f,  22.8f,   3.1f,  18.8f);
+            AddOceanSlab("Sea_SE_Corner",  15.2f,  22.8f, -17.8f,  -2.1f);
+            AddOceanSlab("Sea_NW_Corner", -21.8f, -15.2f,   3.1f,  18.8f);
+            AddOceanSlab("Sea_SW_Corner", -21.8f, -15.2f, -17.8f,  -2.1f);
+
+            // North/South gap strips between Center Hub & North/South Islands outside the N/S bridges
+            AddOceanSlab("Sea_N_LeftGap",  -15.2f,  -2.1f,   9.1f,  18.8f);
+            AddOceanSlab("Sea_N_RightGap",   3.1f,  15.2f,   9.1f,  18.8f);
+            AddOceanSlab("Sea_S_LeftGap",  -15.2f,  -2.1f, -17.8f,  -9.1f);
+            AddOceanSlab("Sea_S_RightGap",   3.1f,  15.2f, -17.8f,  -9.1f);
+
+            // Outer ocean perimeter around East Island
+            AddOceanSlab("Sea_East_Far",    46.2f,  56.0f, -16.0f,  16.0f);
+            AddOceanSlab("Sea_East_North",  17.2f,  50.0f,  11.1f,  24.0f);
+            AddOceanSlab("Sea_East_South",  19.2f,  50.0f, -24.0f, -11.1f);
+
+            // Outer ocean perimeter around West Island
+            AddOceanSlab("Sea_West_Far",   -56.0f, -45.2f, -16.0f,  16.0f);
+            AddOceanSlab("Sea_West_North", -50.0f, -17.2f,  11.1f,  24.0f);
+            AddOceanSlab("Sea_West_South", -50.0f, -19.2f, -24.0f, -11.1f);
+
+            // Outer ocean perimeter around North Island
+            AddOceanSlab("Sea_North_Far",  -24.0f,  24.0f,  36.1f,  46.0f);
+            AddOceanSlab("Sea_North_West", -28.0f, -17.2f,  18.8f,  38.0f);
+            AddOceanSlab("Sea_North_East",  17.2f,  28.0f,  18.8f,  38.0f);
+
+            // Outer ocean perimeter around South Island
+            AddOceanSlab("Sea_South_Far",  -26.0f,  26.0f, -46.0f, -35.1f);
+            AddOceanSlab("Sea_South_West", -30.0f, -19.2f, -38.0f, -17.8f);
+            AddOceanSlab("Sea_South_East",  19.2f,  30.0f, -38.0f, -17.8f);
         }
 
         private static Tilemap CreateTilemapChild(Transform parent, string name, string sortingLayer, int sortingOrder)

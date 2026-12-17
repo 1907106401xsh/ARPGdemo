@@ -139,12 +139,12 @@ namespace TinySwordsARPG.Inventory
                 if (!silent)
                 {
                     int added = amount - remaining;
-                    OnInventoryMessage?.Invoke($"+{added} {item.displayName}");
+                    OnInventoryMessage?.Invoke($"+{added} {item.LocalizedName}");
                 }
             }
             else if (!silent)
             {
-                OnInventoryMessage?.Invoke("Bag is full!");
+                OnInventoryMessage?.Invoke(L10n.Get("msg_bag_full"));
             }
 
             return remaining == 0;
@@ -184,7 +184,7 @@ namespace TinySwordsARPG.Inventory
                 AudioManager.Instance?.PlayUIClick(1.0f);
                 OnInventoryChanged?.Invoke();
                 OnEquipmentChanged?.Invoke();
-                OnInventoryMessage?.Invoke($"Equipped {item.displayName}");
+                OnInventoryMessage?.Invoke(L10n.Format("msg_equipped_fmt", item.LocalizedName));
                 return true;
             }
 
@@ -221,7 +221,7 @@ namespace TinySwordsARPG.Inventory
 
             if (!AddItem(current, 1, silent: true))
             {
-                OnInventoryMessage?.Invoke("Bag is full!");
+                OnInventoryMessage?.Invoke(L10n.Get("msg_bag_full"));
                 return false;
             }
 
@@ -238,21 +238,21 @@ namespace TinySwordsARPG.Inventory
             if (item == null || GameManager.Instance == null) return false;
             if (GameManager.Instance.Gold < item.buyPrice)
             {
-                OnInventoryMessage?.Invoke("Not enough Gold!");
+                OnInventoryMessage?.Invoke(L10n.Get("msg_no_gold"));
                 AudioManager.Instance?.PlayUIClick(0.5f);
                 return false;
             }
 
             if (!HasSpaceFor(item, 1))
             {
-                OnInventoryMessage?.Invoke("Bag is full!");
+                OnInventoryMessage?.Invoke(L10n.Get("msg_bag_full"));
                 return false;
             }
 
             GameManager.Instance.SpendGold(item.buyPrice);
             AddItem(item, 1, silent: true);
             AudioManager.Instance?.PlayPickupGold(1.0f);
-            OnInventoryMessage?.Invoke($"Purchased {item.displayName}!");
+            OnInventoryMessage?.Invoke(L10n.Format("msg_bought_fmt", item.LocalizedName));
             return true;
         }
 
@@ -270,7 +270,7 @@ namespace TinySwordsARPG.Inventory
             GameManager.Instance.AddGold(earn, grantXp: false);
             AudioManager.Instance?.PlayPickupGold(0.9f);
             OnInventoryChanged?.Invoke();
-            OnInventoryMessage?.Invoke($"Sold {item.displayName} (+{earn}G)");
+            OnInventoryMessage?.Invoke(L10n.Format("msg_sold_fmt", item.LocalizedName, earn));
             return true;
         }
 
@@ -294,11 +294,11 @@ namespace TinySwordsARPG.Inventory
                 GameManager.Instance.AddGold(totalGold, grantXp: false);
                 AudioManager.Instance?.PlayPickupGold(1.1f);
                 OnInventoryChanged?.Invoke();
-                OnInventoryMessage?.Invoke($"Sold {totalItems} materials (+{totalGold}G)!");
+                OnInventoryMessage?.Invoke(L10n.Format("msg_sold_all_fmt", totalItems, totalGold));
             }
             else
             {
-                OnInventoryMessage?.Invoke("No materials to sell.");
+                OnInventoryMessage?.Invoke(L10n.Get("msg_no_mat"));
             }
             return totalGold;
         }
@@ -307,11 +307,11 @@ namespace TinySwordsARPG.Inventory
         {
             if (slotIndex < 0 || slotIndex >= BagCapacity) return false;
             if (BagSlots[slotIndex].IsEmpty) return false;
-            string name = BagSlots[slotIndex].item.displayName;
+            string name = BagSlots[slotIndex].item.LocalizedName;
             BagSlots[slotIndex].Clear();
             AudioManager.Instance?.PlayUIClick(0.7f);
             OnInventoryChanged?.Invoke();
-            OnInventoryMessage?.Invoke($"Discarded {name}");
+            OnInventoryMessage?.Invoke(L10n.Format("msg_dropped_fmt", name));
             return true;
         }
 
@@ -370,7 +370,7 @@ namespace TinySwordsARPG.Inventory
 
             if (item.healAmount > 0 && player.Health.CurrentHp >= player.Health.MaxHp && !item.resetSkillCooldowns)
             {
-                OnInventoryMessage?.Invoke("HP is already full!");
+                OnInventoryMessage?.Invoke(L10n.Get("msg_hp_full"));
                 return false;
             }
 
@@ -381,7 +381,7 @@ namespace TinySwordsARPG.Inventory
             if (item.resetSkillCooldowns)
             {
                 player.ResetCooldowns();
-                FloatingDamageText.Spawn(player.transform.position + new Vector3(0f, 1.0f, 0f), "SKILLS READY!", new Color(0.55f, 0.92f, 1f), 1.1f);
+                FloatingDamageText.Spawn(player.transform.position + new Vector3(0f, 1.0f, 0f), L10n.Get("fx_skills_ready"), new Color(0.55f, 0.92f, 1f), 1.1f);
             }
 
             AudioManager.Instance?.PlayPickupMeat();

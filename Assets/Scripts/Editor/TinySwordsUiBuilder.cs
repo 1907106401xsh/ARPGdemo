@@ -40,6 +40,7 @@ namespace TinySwordsARPG.EditorTools
             Sprite iconMusic = LoadSp($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_12.png");
 
             GameObject canvasGo = new GameObject("GameCanvas");
+            canvasGo.AddComponent<RuntimeCjkFontBootstrap>();
             Canvas canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
@@ -151,7 +152,7 @@ namespace TinySwordsARPG.EditorTools
             Text elixirCntTxt = CreateConsumableHotSlot(hotbar.transform, uiFont, woodSlotSp, iconMusic, "2", "ELIXIR", new Vector2(-110f, 0f));
             var (dashOverlay, dashStatus) = CreateHotbarSkillSlot(hotbar.transform, uiFont, blueBtnSp, whiteSp, iconShield, "SPACE", "DASH", new Vector2(0f, 0f));
             var (spinOverlay, spinStatus) = CreateHotbarSkillSlot(hotbar.transform, uiFont, redBtnSp, whiteSp, iconSword, "Q", "CLEAVE", new Vector2(110f, 0f));
-            Button hotbarBagBtn = CreateHotbarActionSlot(hotbar.transform, uiFont, specialSp, iconInfo, "B", "BAG", new Vector2(220f, 0f));
+            Button hotbarBagBtn = CreateHotbarActionSlot(hotbar.transform, uiFont, specialSp, iconInfo, "B", "hud_bag", new Vector2(220f, 0f));
 
             // NPC Interact Hint Pill (above hotbar)
             GameObject interactRoot = CreateSlicedPanel("InteractHint", hudRoot.transform, ribbonYellowSp,
@@ -175,22 +176,24 @@ namespace TinySwordsARPG.EditorTools
             titleScrim.color = new Color(0.05f, 0.10f, 0.16f, 0.44f);
 
             GameObject titleCard = CreateSlicedPanel("TitleBanner", titlePanel.transform, woodTableSp,
-                new Vector2(0.5f, 0.67f), new Vector2(0.5f, 0.67f), Vector2.zero, new Vector2(920f, 248f), new Vector2(0.5f, 0.5f));
-            CreateText("GameTitle", titleCard.transform, uiFont, "TINY SWORDS", 76, FontStyle.Bold,
+                new Vector2(0.5f, 0.69f), new Vector2(0.5f, 0.69f), Vector2.zero, new Vector2(920f, 248f), new Vector2(0.5f, 0.5f));
+            CreateLocalizedText("GameTitle", titleCard.transform, uiFont, "game_title", 74, FontStyle.Bold,
                 new Color(1f, 0.94f, 0.72f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.62f), new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(820f, 96f), true);
 
             GameObject subRibbon = CreateSlicedPanel("SubRibbon", titleCard.transform, ribbonBlueSp,
-                new Vector2(0.5f, 0.22f), new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(680f, 68f), new Vector2(0.5f, 0.5f));
-            CreateText("GameSubtitle", subRibbon.transform, uiFont, "ARCHIPELAGO OF BLADES · OPEN-WORLD ARPG", 24, FontStyle.Bold,
+                new Vector2(0.5f, 0.22f), new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(720f, 68f), new Vector2(0.5f, 0.5f));
+            CreateLocalizedText("GameSubtitle", subRibbon.transform, uiFont, "game_subtitle", 23, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 3f), Vector2.zero, true);
 
-            Button startBtn = CreateStyledButton("StartButton", titlePanel.transform, blueBtnSp, uiFont, "ENTER THE WORLD",
-                new Vector2(0.5f, 0.36f), new Vector2(380f, 88f), 30);
-            Button titleSetBtn = CreateStyledButton("TitleSettingsButton", titlePanel.transform, specialSp, uiFont, "AUDIO SETTINGS",
-                new Vector2(0.5f, 0.24f), new Vector2(310f, 68f), 24, new Color(0.18f, 0.16f, 0.14f));
-            Text promptTxt = CreateText("TitlePrompt", titlePanel.transform, uiFont,
-                "EXPLORE 5 ISLANDS  ·  CHOP & MINE  ·  TRADE GEAR  ·  LIBERATE STRONGHOLDS", 21, FontStyle.Bold,
-                new Color(0.96f, 0.95f, 0.88f, 0.90f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.13f), new Vector2(0.5f, 0.13f), Vector2.zero, new Vector2(980f, 40f), true);
+            Button startBtn = CreateLocalizedButton("StartButton", titlePanel.transform, blueBtnSp, uiFont, "btn_enter_world",
+                new Vector2(0.5f, 0.40f), new Vector2(380f, 84f), 30);
+            Button titleSetBtn = CreateLocalizedButton("TitleSettingsButton", titlePanel.transform, specialSp, uiFont, "btn_settings",
+                new Vector2(0.5f, 0.29f), new Vector2(310f, 64f), 24, new Color(0.18f, 0.16f, 0.14f));
+            Button titleLangBtn = CreateStyledButton("TitleLangQuickBtn", titlePanel.transform, paperSp, uiFont, "语言：简体中文 / EN",
+                new Vector2(0.5f, 0.20f), new Vector2(310f, 54f), 21, new Color(0.18f, 0.24f, 0.36f));
+            Text titleLangLbl = titleLangBtn.GetComponentInChildren<Text>();
+            Text promptTxt = CreateLocalizedText("TitlePrompt", titlePanel.transform, uiFont, "title_prompt", 21, FontStyle.Bold,
+                new Color(0.96f, 0.95f, 0.88f, 0.90f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.11f), new Vector2(0.5f, 0.11f), Vector2.zero, new Vector2(1060f, 40f), true);
 
             // Pause Panel
             GameObject pausePanel = CreateRect("PausePanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -202,30 +205,39 @@ namespace TinySwordsARPG.EditorTools
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540f, 520f), new Vector2(0.5f, 0.5f));
             GameObject pauseRib = CreateSlicedPanel("PauseRibbon", pauseBox.transform, ribbonBlueSp,
                 new Vector2(0.5f, 0.88f), new Vector2(0.5f, 0.88f), Vector2.zero, new Vector2(380f, 70f), new Vector2(0.5f, 0.5f));
-            CreateText("PauseTitle", pauseRib.transform, uiFont, "PAUSED", 34, FontStyle.Bold,
+            CreateLocalizedText("PauseTitle", pauseRib.transform, uiFont, "paused_title", 32, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 3f), Vector2.zero, true);
 
-            Button resumeBtn = CreateStyledButton("ResumeBtn", pauseBox.transform, blueBtnSp, uiFont, "RESUME", new Vector2(0.5f, 0.66f), new Vector2(330f, 74f), 28);
-            Button pauseSetBtn = CreateStyledButton("PauseSettingsBtn", pauseBox.transform, specialSp, uiFont, "SETTINGS", new Vector2(0.5f, 0.49f), new Vector2(330f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
-            Button pauseRestartBtn = CreateStyledButton("PauseRestartBtn", pauseBox.transform, specialSp, uiFont, "RESTART WORLD", new Vector2(0.5f, 0.33f), new Vector2(330f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
-            Button pauseTitleBtn = CreateStyledButton("PauseTitleBtn", pauseBox.transform, redBtnSp, uiFont, "TITLE SCREEN", new Vector2(0.5f, 0.17f), new Vector2(330f, 70f), 26);
+            Button resumeBtn = CreateLocalizedButton("ResumeBtn", pauseBox.transform, blueBtnSp, uiFont, "btn_resume", new Vector2(0.5f, 0.66f), new Vector2(330f, 74f), 28);
+            Button pauseSetBtn = CreateLocalizedButton("PauseSettingsBtn", pauseBox.transform, specialSp, uiFont, "btn_settings", new Vector2(0.5f, 0.49f), new Vector2(330f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
+            Button pauseRestartBtn = CreateLocalizedButton("PauseRestartBtn", pauseBox.transform, specialSp, uiFont, "btn_restart_world", new Vector2(0.5f, 0.33f), new Vector2(330f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
+            Button pauseTitleBtn = CreateLocalizedButton("PauseTitleBtn", pauseBox.transform, redBtnSp, uiFont, "btn_title_screen", new Vector2(0.5f, 0.17f), new Vector2(330f, 70f), 26);
 
-            // Settings Panel
+            // Settings Panel (Language + Display Mode + Resolution + FPS Limit + Audio)
             GameObject settingsPanel = CreateRect("SettingsPanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             Image setScrim = settingsPanel.AddComponent<Image>();
             setScrim.sprite = whiteSp;
-            setScrim.color = new Color(0.05f, 0.08f, 0.13f, 0.74f);
+            setScrim.color = new Color(0.05f, 0.08f, 0.13f, 0.76f);
 
             GameObject setBox = CreateSlicedPanel("SettingsCard", settingsPanel.transform, woodTableSp,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(620f, 450f), new Vector2(0.5f, 0.5f));
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(880f, 740f), new Vector2(0.5f, 0.5f));
             GameObject setRib = CreateSlicedPanel("SettingsRibbon", setBox.transform, ribbonBlueSp,
-                new Vector2(0.5f, 0.88f), new Vector2(0.5f, 0.88f), Vector2.zero, new Vector2(440f, 70f), new Vector2(0.5f, 0.5f));
-            CreateText("SettingsTitle", setRib.transform, uiFont, "AUDIO SETTINGS", 32, FontStyle.Bold,
+                new Vector2(0.5f, 0.94f), new Vector2(0.5f, 0.94f), Vector2.zero, new Vector2(460f, 74f), new Vector2(0.5f, 0.5f));
+            CreateLocalizedText("SettingsTitle", setRib.transform, uiFont, "settings_title", 32, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 3f), Vector2.zero, true);
 
-            var (musicSlider, musicValTxt) = CreateVolumeSlider(setBox.transform, uiFont, whiteSp, blueBtnSp, "MUSIC VOLUME", new Vector2(0f, 40f));
-            var (sfxSlider, sfxValTxt) = CreateVolumeSlider(setBox.transform, uiFont, whiteSp, redBtnSp, "SFX VOLUME", new Vector2(0f, -52f));
-            Button setBackBtn = CreateStyledButton("SettingsBackBtn", setBox.transform, blueBtnSp, uiFont, "BACK", new Vector2(0.5f, 0.16f), new Vector2(260f, 72f), 28);
+            // Row 1: Language Toggle
+            var (langBtn, langValTxt) = CreateToggleSettingRow(setBox.transform, uiFont, paperSp, blueBtnSp, "set_language", "简体中文", new Vector2(0f, 224f));
+            // Row 2: Display Mode (Fullscreen / Windowed / Borderless)
+            var (dispPrev, dispNext, dispValTxt) = CreateCycleSettingRow(setBox.transform, uiFont, paperSp, blueBtnSp, "set_display_mode", "WINDOWED", new Vector2(0f, 146f));
+            // Row 3: Resolution
+            var (resPrev, resNext, resValTxt) = CreateCycleSettingRow(setBox.transform, uiFont, paperSp, blueBtnSp, "set_resolution", "1280 x 720", new Vector2(0f, 68f));
+            // Row 4: FPS Limit
+            var (fpsPrev, fpsNext, fpsValTxt) = CreateCycleSettingRow(setBox.transform, uiFont, paperSp, blueBtnSp, "set_fps_limit", "60 FPS", new Vector2(0f, -10f));
+            // Row 5 & 6: Audio Sliders
+            var (musicSlider, musicValTxt) = CreateVolumeSlider(setBox.transform, uiFont, whiteSp, blueBtnSp, "set_music", new Vector2(0f, -100f));
+            var (sfxSlider, sfxValTxt) = CreateVolumeSlider(setBox.transform, uiFont, whiteSp, redBtnSp, "set_sfx", new Vector2(0f, -182f));
+            Button setBackBtn = CreateLocalizedButton("SettingsBackBtn", setBox.transform, blueBtnSp, uiFont, "btn_back", new Vector2(0.5f, 0.10f), new Vector2(280f, 70f), 26);
 
             // End Screen Panel
             GameObject endPanel = CreateRect("EndPanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -245,9 +257,9 @@ namespace TinySwordsARPG.EditorTools
             Text endStatsTxt = CreateText("EndStats", endStatsPaper.transform, uiFont, "SCORE: 0", 26, FontStyle.Bold,
                 new Color(0.18f, 0.15f, 0.14f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, false);
 
-            Button endContinueBtn = CreateStyledButton("EndContinueBtn", endBox.transform, blueBtnSp, uiFont, "FREE ROAM", new Vector2(0.20f, 0.16f), new Vector2(220f, 74f), 24);
-            Button endRestartBtn = CreateStyledButton("EndRestartBtn", endBox.transform, blueBtnSp, uiFont, "NEW RUN", new Vector2(0.50f, 0.16f), new Vector2(220f, 74f), 24);
-            Button endTitleBtn = CreateStyledButton("EndTitleBtn", endBox.transform, redBtnSp, uiFont, "TITLE", new Vector2(0.80f, 0.16f), new Vector2(220f, 74f), 24);
+            Button endContinueBtn = CreateLocalizedButton("EndContinueBtn", endBox.transform, blueBtnSp, uiFont, "btn_free_roam", new Vector2(0.20f, 0.16f), new Vector2(220f, 74f), 24);
+            Button endRestartBtn = CreateLocalizedButton("EndRestartBtn", endBox.transform, blueBtnSp, uiFont, "btn_new_run", new Vector2(0.50f, 0.16f), new Vector2(220f, 74f), 24);
+            Button endTitleBtn = CreateLocalizedButton("EndTitleBtn", endBox.transform, redBtnSp, uiFont, "btn_title_short", new Vector2(0.80f, 0.16f), new Vector2(220f, 74f), 24);
 
             // Milestone Ribbon Toast + Flash + Fade
             GameObject toastRoot = CreateSlicedPanel("MilestoneToast", canvasGo.transform, ribbonRedSp,
@@ -280,8 +292,13 @@ namespace TinySwordsARPG.EditorTools
             GameShellUI shell = canvasGo.AddComponent<GameShellUI>();
             shell.BindReferences(titlePanel, promptTxt, pausePanel, settingsPanel, endPanel,
                 endTitleTxt, endStatsTxt, endContinueBtn, toastRoot, toastTxt, flashImg, fadeImg,
+                langBtn, langValTxt,
+                dispPrev, dispNext, dispValTxt,
+                resPrev, resNext, resValTxt,
+                fpsPrev, fpsNext, fpsValTxt,
                 musicSlider, sfxSlider, musicValTxt, sfxValTxt,
-                startBtn, titleSetBtn, resumeBtn, pauseSetBtn, pauseRestartBtn, pauseTitleBtn, setBackBtn,
+                startBtn, titleSetBtn, titleLangBtn, titleLangLbl,
+                resumeBtn, pauseSetBtn, pauseRestartBtn, pauseTitleBtn, setBackBtn,
                 endRestartBtn, endTitleBtn);
 
             // EventSystem
@@ -368,7 +385,7 @@ namespace TinySwordsARPG.EditorTools
             // Header Ribbon
             GameObject hdr = CreateSlicedPanel("BagRibbon", win.transform, ribbonBlueSp,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(560f, 86f), new Vector2(0.5f, 0.5f));
-            CreateText("BagTitle", hdr.transform, font, "HERO EQUIPMENT & BAG", 32, FontStyle.Bold,
+            CreateLocalizedText("BagTitle", hdr.transform, font, "bag_title", 30, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 4f), Vector2.zero, true);
 
             Button closeBtn = CreateIconButton("BagCloseBtn", win.transform, redBtnSp, iconClose, new Vector2(1408f, -48f), new Vector2(60f, 60f));
@@ -391,9 +408,9 @@ namespace TinySwordsARPG.EditorTools
             Text statsTxt = CreateText("HeroStats", leftCol.transform, font, "HERO LV.1", 21, FontStyle.Bold,
                 new Color(0.18f, 0.16f, 0.14f), TextAnchor.UpperLeft, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -238f), new Vector2(290f, 172f), false);
 
-            var (eqWBtn, eqWIcon, eqWLbl) = CreateEquipRow(leftCol.transform, font, woodSlotSp, "WEAPON", new Vector2(0f, -108f));
-            var (eqSBtn, eqSIcon, eqSLbl) = CreateEquipRow(leftCol.transform, font, woodSlotSp, "SHIELD", new Vector2(0f, -196f));
-            var (eqABtn, eqAIcon, eqALbl) = CreateEquipRow(leftCol.transform, font, woodSlotSp, "CHARM", new Vector2(0f, -284f));
+            var (eqWBtn, eqWIcon, eqWLbl) = CreateEquipRow(leftCol.transform, font, woodSlotSp, "eq_weapon", new Vector2(0f, -108f));
+            var (eqSBtn, eqSIcon, eqSLbl) = CreateEquipRow(leftCol.transform, font, woodSlotSp, "eq_shield", new Vector2(0f, -196f));
+            var (eqABtn, eqAIcon, eqALbl) = CreateEquipRow(leftCol.transform, font, woodSlotSp, "eq_charm", new Vector2(0f, -284f));
 
             // --- CENTER COLUMN: 5x4 Backpack Grid ---
             GameObject gridHost = CreateRect("BagGridHost", win.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-38f, -8f), new Vector2(560f, 540f));
@@ -455,7 +472,7 @@ namespace TinySwordsARPG.EditorTools
 
             Button actBtn = CreateStyledButton("BagActionBtn", rightCol.transform, blueBtnSp, font, "EQUIP / USE", new Vector2(0.5f, 0.18f), new Vector2(300f, 68f), 24);
             Text actLbl = actBtn.GetComponentInChildren<Text>();
-            Button dropBtn = CreateStyledButton("BagDropBtn", rightCol.transform, redBtnSp, font, "DROP", new Vector2(0.5f, 0.07f), new Vector2(180f, 50f), 20);
+            Button dropBtn = CreateLocalizedButton("BagDropBtn", rightCol.transform, redBtnSp, font, "btn_drop", new Vector2(0.5f, 0.07f), new Vector2(180f, 50f), 20);
 
             Text feedbackTxt = CreateText("BagFeedback", win.transform, font, "", 22, FontStyle.Bold,
                 new Color(1f, 0.92f, 0.45f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(760f, 36f), true);
@@ -481,15 +498,15 @@ namespace TinySwordsARPG.EditorTools
 
             GameObject hdr = CreateSlicedPanel("ShopRibbon", win.transform, ribbonYellowSp,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(580f, 86f), new Vector2(0.5f, 0.5f));
-            CreateText("ShopTitle", hdr.transform, font, "BARNABY'S BASTION MARKET", 30, FontStyle.Bold,
+            CreateLocalizedText("ShopTitle", hdr.transform, font, "shop_title", 29, FontStyle.Bold,
                 new Color(0.22f, 0.14f, 0.06f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 4f), Vector2.zero, false);
 
             Button closeBtn = CreateIconButton("ShopCloseBtn", win.transform, redBtnSp, iconClose, new Vector2(1408f, -48f), new Vector2(60f, 60f));
 
             // Top Toolbar: Tabs + Sell Materials + Gold
-            Button buyTab = CreateStyledButton("BuyTabBtn", win.transform, blueBtnSp, font, "BUY GEAR", new Vector2(0.14f, 0.88f), new Vector2(210f, 58f), 22);
-            Button sellTab = CreateStyledButton("SellTabBtn", win.transform, specialSp, font, "SELL BAG", new Vector2(0.30f, 0.88f), new Vector2(210f, 58f), 22, new Color(0.18f, 0.14f, 0.12f));
-            Button sellAllMat = CreateStyledButton("SellAllMatBtn", win.transform, redBtnSp, font, "SELL ALL ORE/WOOD", new Vector2(0.50f, 0.88f), new Vector2(290f, 58f), 20);
+            Button buyTab = CreateLocalizedButton("BuyTabBtn", win.transform, blueBtnSp, font, "shop_tab_buy", new Vector2(0.14f, 0.88f), new Vector2(210f, 58f), 22);
+            Button sellTab = CreateLocalizedButton("SellTabBtn", win.transform, specialSp, font, "shop_tab_sell", new Vector2(0.30f, 0.88f), new Vector2(210f, 58f), 22, new Color(0.18f, 0.14f, 0.12f));
+            Button sellAllMat = CreateLocalizedButton("SellAllMatBtn", win.transform, redBtnSp, font, "shop_sell_all", new Vector2(0.50f, 0.88f), new Vector2(290f, 58f), 20);
 
             GameObject goldPill = CreateSlicedPanel("ShopGoldPill", win.transform, paperSp,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-120f, -98f), new Vector2(300f, 56f), new Vector2(1f, 0.5f));
@@ -570,9 +587,9 @@ namespace TinySwordsARPG.EditorTools
                 detIcon, detName, detMeta, detStats, detDesc, confirmBtn, confirmLbl, feedbackTxt);
         }
 
-        private static (Button btn, Image icon, Text lbl) CreateEquipRow(Transform parent, Font font, Sprite slotSp, string tag, Vector2 pos)
+        private static (Button btn, Image icon, Text lbl) CreateEquipRow(Transform parent, Font font, Sprite slotSp, string tagKey, Vector2 pos)
         {
-            GameObject row = CreateRect($"Equip_{tag}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(304f, 76f));
+            GameObject row = CreateRect($"Equip_{tagKey}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(304f, 76f));
             Image bg = row.AddComponent<Image>();
             bg.sprite = slotSp;
             Button btn = row.AddComponent<Button>();
@@ -580,9 +597,9 @@ namespace TinySwordsARPG.EditorTools
             GameObject icoGo = CreateRect("Icon", row.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(40f, 0f), new Vector2(54f, 54f));
             Image ico = icoGo.AddComponent<Image>(); ico.preserveAspect = true; ico.raycastTarget = false; ico.enabled = false;
 
-            CreateText("Tag", row.transform, font, tag, 14, FontStyle.Bold,
+            CreateLocalizedText("Tag", row.transform, font, tagKey, 14, FontStyle.Bold,
                 new Color(0.85f, 0.82f, 0.72f), TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(76f, -10f), new Vector2(-84f, 22f), false);
-            Text lbl = CreateText("ItemName", row.transform, font, $"Empty {tag}", 19, FontStyle.Bold,
+            Text lbl = CreateText("ItemName", row.transform, font, "", 19, FontStyle.Bold,
                 Color.white, TextAnchor.LowerLeft, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(76f, 12f), new Vector2(-84f, 32f), true);
             return (btn, ico, lbl);
         }
@@ -626,9 +643,9 @@ namespace TinySwordsARPG.EditorTools
             return (cdImg, status);
         }
 
-        private static Button CreateHotbarActionSlot(Transform parent, Font font, Sprite panelSp, Sprite iconSp, string key, string label, Vector2 pos)
+        private static Button CreateHotbarActionSlot(Transform parent, Font font, Sprite panelSp, Sprite iconSp, string key, string labelKey, Vector2 pos)
         {
-            GameObject card = CreateSlicedPanel($"Action_{label}", parent, panelSp,
+            GameObject card = CreateSlicedPanel($"Action_{labelKey}", parent, panelSp,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(94f, 84f), new Vector2(0.5f, 0.5f));
             Button btn = card.AddComponent<Button>();
 
@@ -637,7 +654,7 @@ namespace TinySwordsARPG.EditorTools
 
             CreateText("Key", card.transform, font, key, 15, FontStyle.Bold,
                 new Color(0.22f, 0.18f, 0.12f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(10f, -6f), new Vector2(-14f, -10f), false);
-            CreateText("Lbl", card.transform, font, label, 15, FontStyle.Bold,
+            CreateLocalizedText("Lbl", card.transform, font, labelKey, 15, FontStyle.Bold,
                 new Color(0.20f, 0.16f, 0.12f), TextAnchor.LowerCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 8f), new Vector2(0f, 22f), false);
             return btn;
         }
@@ -654,10 +671,37 @@ namespace TinySwordsARPG.EditorTools
             return btn;
         }
 
-        private static (Slider slider, Text valueTxt) CreateVolumeSlider(Transform parent, Font font, Sprite whiteSp, Sprite fillSp, string label, Vector2 centerPos)
+        private static (Button btn, Text valTxt) CreateToggleSettingRow(Transform parent, Font font, Sprite paperSp, Sprite btnSp, string labelKey, string initialVal, Vector2 centerPos)
         {
-            GameObject row = CreateRect($"Row_{label}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), centerPos, new Vector2(500f, 64f));
-            CreateText("Label", row.transform, font, label, 23, FontStyle.Bold,
+            GameObject row = CreateRect($"Row_{labelKey}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), centerPos, new Vector2(740f, 62f));
+            CreateLocalizedText("Label", row.transform, font, labelKey, 23, FontStyle.Bold,
+                new Color(1f, 0.95f, 0.85f), TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(0.45f, 1f), Vector2.zero, Vector2.zero, true);
+
+            GameObject btnGo = CreateSlicedPanel("ToggleBtn", row.transform, btnSp, new Vector2(0.73f, 0.5f), new Vector2(0.73f, 0.5f), Vector2.zero, new Vector2(360f, 56f), new Vector2(0.5f, 0.5f));
+            Button btn = btnGo.AddComponent<Button>();
+            Text valTxt = CreateText("Value", btnGo.transform, font, initialVal, 23, FontStyle.Bold,
+                Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, true);
+            return (btn, valTxt);
+        }
+
+        private static (Button prevBtn, Button nextBtn, Text valTxt) CreateCycleSettingRow(Transform parent, Font font, Sprite paperSp, Sprite btnSp, string labelKey, string initialVal, Vector2 centerPos)
+        {
+            GameObject row = CreateRect($"Row_{labelKey}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), centerPos, new Vector2(740f, 62f));
+            CreateLocalizedText("Label", row.transform, font, labelKey, 23, FontStyle.Bold,
+                new Color(1f, 0.95f, 0.85f), TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(0.45f, 1f), Vector2.zero, Vector2.zero, true);
+
+            Button prev = CreateStyledButton("PrevBtn", row.transform, btnSp, font, "<", new Vector2(0.52f, 0.5f), new Vector2(58f, 54f), 26);
+            GameObject valBox = CreateSlicedPanel("ValBox", row.transform, paperSp, new Vector2(0.73f, 0.5f), new Vector2(0.73f, 0.5f), Vector2.zero, new Vector2(236f, 52f), new Vector2(0.5f, 0.5f));
+            Text valTxt = CreateText("Value", valBox.transform, font, initialVal, 22, FontStyle.Bold,
+                new Color(0.18f, 0.16f, 0.14f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, false);
+            Button next = CreateStyledButton("NextBtn", row.transform, btnSp, font, ">", new Vector2(0.94f, 0.5f), new Vector2(58f, 54f), 26);
+            return (prev, next, valTxt);
+        }
+
+        private static (Slider slider, Text valueTxt) CreateVolumeSlider(Transform parent, Font font, Sprite whiteSp, Sprite fillSp, string labelKey, Vector2 centerPos)
+        {
+            GameObject row = CreateRect($"Row_{labelKey}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), centerPos, new Vector2(740f, 64f));
+            CreateLocalizedText("Label", row.transform, font, labelKey, 23, FontStyle.Bold,
                 new Color(1f, 0.95f, 0.85f), TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0.75f, 1f), Vector2.zero, new Vector2(0f, 32f), true);
             Text valTxt = CreateText("Value", row.transform, font, "80%", 23, FontStyle.Bold,
                 new Color(1f, 0.88f, 0.40f), TextAnchor.UpperRight, new Vector2(0.75f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 32f), true);
@@ -717,6 +761,22 @@ namespace TinySwordsARPG.EditorTools
             CreateText("Label", go.transform, font, label, fontSize, FontStyle.Bold,
                 textColor ?? Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, !textColor.HasValue);
             return btn;
+        }
+
+        private static Button CreateLocalizedButton(string name, Transform parent, Sprite sp, Font font, string labelKey, Vector2 anchor, Vector2 size, int fontSize, Color? textColor = null)
+        {
+            Button btn = CreateStyledButton(name, parent, sp, font, labelKey, anchor, size, fontSize, textColor);
+            Text t = btn.GetComponentInChildren<Text>();
+            if (t != null) t.gameObject.AddComponent<LocalizedText>().SetKey(labelKey);
+            return btn;
+        }
+
+        private static Text CreateLocalizedText(string name, Transform parent, Font font, string key, int size, FontStyle style, Color color, TextAnchor align,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta, bool addOutline)
+        {
+            Text txt = CreateText(name, parent, font, key, size, style, color, align, anchorMin, anchorMax, anchoredPos, sizeDelta, addOutline);
+            txt.gameObject.AddComponent<LocalizedText>().SetKey(key);
+            return txt;
         }
 
         private static Text CreateText(string name, Transform parent, Font font, string content, int size, FontStyle style, Color color, TextAnchor align,

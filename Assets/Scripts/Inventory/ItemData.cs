@@ -1,4 +1,5 @@
 using UnityEngine;
+using TinySwordsARPG.Core;
 
 namespace TinySwordsARPG.Inventory
 {
@@ -50,6 +51,11 @@ namespace TinySwordsARPG.Inventory
 
         public bool IsEquipment => category == ItemCategory.Weapon || category == ItemCategory.Shield || category == ItemCategory.Accessory;
 
+        public string LocalizedName => L10n.Get($"{itemId}_name", displayName);
+        public string LocalizedDescription => L10n.Get($"{itemId}_desc", description);
+        public string LocalizedCategory => L10n.Get($"cat_{category}", category.ToString());
+        public string LocalizedRarity => L10n.Get($"rar_{rarity}", rarity.ToString());
+
         public Color GetRarityColor()
         {
             switch (rarity)
@@ -65,15 +71,15 @@ namespace TinySwordsARPG.Inventory
         public string GetStatsSummary()
         {
             System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            if (bonusAttack > 0) sb.AppendLine($"+{bonusAttack} Attack Damage");
-            if (bonusMaxHp > 0) sb.AppendLine($"+{bonusMaxHp} Max HP");
-            if (bonusMoveSpeed > 0.01f) sb.AppendLine($"+{bonusMoveSpeed:0.0} Move Speed");
-            if (bonusCritChance > 0.001f) sb.AppendLine($"+{Mathf.RoundToInt(bonusCritChance * 100f)}% Crit Chance");
-            if (bonusGuardReduction > 0.001f) sb.AppendLine($"+{Mathf.RoundToInt(bonusGuardReduction * 100f)}% Shield Block");
-            if (bonusGoldOnKill > 0) sb.AppendLine($"+{bonusGoldOnKill} Bonus Gold / Kill");
-            if (healAmount > 0) sb.AppendLine($"Restores {healAmount} HP");
-            if (resetSkillCooldowns) sb.AppendLine("Resets Dash & Whirlwind CD");
-            if (sb.Length == 0) sb.Append("Trade material — sell to Merchant for Gold.");
+            if (bonusAttack > 0) sb.AppendLine(L10n.Format("stat_atk_fmt", bonusAttack));
+            if (bonusMaxHp > 0) sb.AppendLine(L10n.Format("stat_hp_fmt", bonusMaxHp));
+            if (bonusMoveSpeed > 0.01f) sb.AppendLine(L10n.Format("stat_spd_fmt", bonusMoveSpeed));
+            if (bonusCritChance > 0.001f) sb.AppendLine(L10n.Format("stat_crit_fmt", Mathf.RoundToInt(bonusCritChance * 100f)));
+            if (bonusGuardReduction > 0.001f) sb.AppendLine(L10n.Format("stat_guard_fmt", Mathf.RoundToInt(bonusGuardReduction * 100f)));
+            if (bonusGoldOnKill > 0) sb.AppendLine(L10n.Format("stat_gold_fmt", bonusGoldOnKill));
+            if (healAmount > 0) sb.AppendLine(L10n.Format("stat_heal_fmt", healAmount));
+            if (resetSkillCooldowns) sb.AppendLine(L10n.Get("stat_reset_cd"));
+            if (sb.Length == 0) sb.Append(L10n.Get("stat_material_hint"));
             return sb.ToString().TrimEnd();
         }
     }

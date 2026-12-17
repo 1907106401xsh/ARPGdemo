@@ -75,7 +75,7 @@ namespace TinySwordsARPG.World
             }
             else
             {
-                string hitLabel = nodeKind == ResourceNodeKind.TimberTree ? "CHOP!" : "MINE!";
+                string hitLabel = nodeKind == ResourceNodeKind.TimberTree ? L10n.Get("fx_chop") : L10n.Get("fx_mine");
                 FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.8f, 0f), hitLabel, new Color(1f, 0.92f, 0.65f), 0.85f);
             }
 
@@ -99,14 +99,14 @@ namespace TinySwordsARPG.World
             {
                 InventorySystem.Instance.AddItem(dropItem, dropItemCount);
                 FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.9f, 0f),
-                    $"+{dropItemCount} {dropItem.displayName}", new Color(0.95f, 0.88f, 0.42f), 1.0f);
+                    $"+{dropItemCount} {dropItem.LocalizedName}", new Color(0.95f, 0.88f, 0.42f), 1.0f);
             }
 
             if (bonusDirectGold > 0 && GameManager.Instance != null)
             {
                 GameManager.Instance.AddGold(bonusDirectGold);
                 FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.35f, 0f),
-                    $"+{bonusDirectGold} GOLD", new Color(1f, 0.86f, 0.22f), 1.0f);
+                    L10n.Format("fx_gold_fmt", bonusDirectGold), new Color(1f, 0.86f, 0.22f), 1.0f);
             }
 
             AudioManager.Instance?.PlayPickupGold(0.9f);

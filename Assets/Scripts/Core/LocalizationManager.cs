@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TinySwordsARPG.Core
+{
+    public enum GameLanguage
+    {
+        SimplifiedChinese = 0,
+        English = 1
+    }
+
+    public static class L10n
+    {
+        private const string PrefLang = "TinySwords_Language";
+
+        private static bool _initialized;
+        private static GameLanguage _current = GameLanguage.SimplifiedChinese;
+        private static Font _cjkFont;
+
+        public static GameLanguage Current
+        {
+            get
+            {
+                EnsureInit();
+                return _current;
+            }
+        }
+
+        public static event Action<GameLanguage> OnLanguageChanged;
+
+        private static readonly Dictionary<string, (string en, string zh)> Table = new Dictionary<string, (string en, string zh)>
+        {
+            // Title & Shell
+            { "game_title", ("TINY SWORDS", "微剑群岛") },
+            { "game_subtitle", ("ARCHIPELAGO OF BLADES · OPEN-WORLD ARPG", "群岛之刃 · 大世界动作角色扮演") },
+            { "btn_enter_world", ("ENTER THE WORLD", "进入大世界") },
+            { "btn_settings", ("SETTINGS", "系统设置") },
+            { "title_prompt", ("EXPLORE 5 ISLANDS · CHOP & MINE · TRADE GEAR · LIBERATE STRONGHOLDS", "探索五大岛屿 · 砍树采矿 · 交易神装 · 解放全部据点") },
+            { "paused_title", ("PAUSED", "游戏暂停") },
+            { "btn_resume", ("RESUME", "继续冒险") },
+            { "btn_restart_world", ("RESTART WORLD", "重新开始") },
+            { "btn_title_screen", ("TITLE SCREEN", "返回标题") },
+            { "btn_back", ("BACK", "返回") },
+            { "btn_free_roam", ("FREE ROAM", "自由探索") },
+            { "btn_new_run", ("NEW RUN", "重新开局") },
+            { "btn_title_short", ("TITLE", "主菜单") },
+            { "end_victory", ("ARCHIPELAGO LIBERATED!", "群岛已全面解放！") },
+            { "end_defeat", ("FALLEN IN BATTLE", "英勇战败") },
+            { "end_stats_fmt", ("FINAL SCORE: {0}\nGOLD TREASURY: {1} G\nENEMIES SLAIN: {2}\nHERO LEVEL: LV.{3}\nSTRONGHOLDS: {4} / {5}   ·   TIME {6:00}:{7:00}", "最终得分：{0}\n当前金币：{1} G\n击败敌人：{2}\n英雄等级：LV.{3}\n解放据点：{4} / {5}   ·   用时 {6:00}:{7:00}") },
+
+            // Settings (Display, FPS, Language, Audio)
+            { "settings_title", ("SETTINGS", "系统设置") },
+            { "set_language", ("LANGUAGE", "界面语言") },
+            { "set_lang_name", ("English", "简体中文") },
+            { "set_display_mode", ("DISPLAY MODE", "显示模式") },
+            { "disp_fullscreen", ("FULLSCREEN", "全屏模式") },
+            { "disp_windowed", ("WINDOWED", "窗口模式") },
+            { "disp_borderless", ("BORDERLESS", "无边框窗口") },
+            { "set_resolution", ("RESOLUTION", "分辨率") },
+            { "set_fps_limit", ("FPS LIMIT", "帧率上限") },
+            { "fps_unlimited", ("UNLIMITED", "无上限") },
+            { "set_music", ("MUSIC VOLUME", "音乐音量") },
+            { "set_sfx", ("SFX VOLUME", "音效音量") },
+
+            // HUD & Objectives
+            { "hud_ready", ("READY", "就绪") },
+            { "hud_bag", ("BAG", "背包") },
+            { "hud_combo_fmt", ("{0}x COMBO!", "{0} 连击!") },
+            { "obj_progress_fmt", ("STRONGHOLDS CLEARED: {0} / {1}", "已解放据点：{0} / {1}") },
+            { "obj_all_cleared", ("ALL REGIONS LIBERATED · FREE ROAM", "全部区域已解放 · 自由探索") },
+            { "banner_liberated_fmt", ("LIBERATED: {0}!", "据点已解放：{0}!") },
+            { "banner_levelup_fmt", ("LEVEL {0} REACHED!  +20 MAX HP  ·  +15% ATK", "升至 {0} 级！最大生命 +20 · 攻击 +15%") },
+
+            // Zones
+            { "zone_hub_name", ("Blue Bastion Sanctuary", "蓝方堡垒安全区") },
+            { "zone_hub_sub", ("Safe Hub · Shop & Healer", "安全主城 · 商店与治疗") },
+            { "zone_east_name", ("Emerald Timberwoods", "翡翠林地") },
+            { "zone_east_sub", ("Danger Lv.1 · Chop Trees & Bandits", "危险 Lv.1 · 伐木与强盗") },
+            { "zone_west_name", ("Sunlit Goldfields", "金色矿原") },
+            { "zone_west_sub", ("Danger Lv.2 · Mine Gold & Raiders", "危险 Lv.2 · 采金矿与掠夺者") },
+            { "zone_north_name", ("Violet Sanctuary", "紫罗兰圣殿") },
+            { "zone_north_sub", ("Danger Lv.3 · Mystic Cult & Clerics", "危险 Lv.3 · 秘法教团与牧师") },
+            { "zone_south_name", ("Obsidian Citadel", "黑曜石要塞") },
+            { "zone_south_sub", ("Danger Lv.4 · World Boss Keep", "危险 Lv.4 · 世界 Boss 要塞") },
+
+            // NPCs & Prompts
+            { "npc_merchant_name", ("Merchant Barnaby", "商人巴纳比") },
+            { "npc_merchant_prompt", ("[F] OPEN SHOP", "[F] 打开商店") },
+            { "npc_healer_name", ("Elder Cleric", "长老牧师") },
+            { "npc_healer_prompt", ("[F] SANCTUARY HEAL", "[F] 免费圣殿治疗") },
+            { "npc_duck_name", ("Mysterious Sea Duck", "神秘海上小黄鸭") },
+            { "npc_duck_prompt", ("[F] CLAIM SECRET RELIC", "[F] 领取隐藏彩蛋") },
+            { "fx_sanctuary_heal", ("SANCTUARY BLESSING!", "圣殿祝福·全额恢复!") },
+            { "fx_lucky_duck", ("LUCKY DUCK! +120 GOLD!", "幸运小黄鸭! +120 金币!") },
+            { "fx_parry", ("PARRY!", "完美弹反!") },
+            { "fx_block_fmt", ("-{0} BLOCK", "-{0} 格挡") },
+            { "fx_chop", ("CHOP!", "砍伐!") },
+            { "fx_mine", ("MINE!", "采矿!") },
+            { "fx_skills_ready", ("SKILLS READY!", "技能冷却重置!") },
+            { "fx_level_fmt", ("LEVEL {0}!", "升级 LV.{0}!") },
+            { "fx_gold_fmt", ("+{0} GOLD", "+{0} 金币") },
+
+            // Inventory & Shop
+            { "bag_title", ("HERO EQUIPMENT & BAG", "英雄装备与背包") },
+            { "shop_title", ("BARNABY'S BASTION MARKET", "巴纳比堡垒市场") },
+            { "shop_tab_buy", ("BUY GEAR", "购买装备") },
+            { "shop_tab_sell", ("SELL BAG", "出售背包") },
+            { "shop_sell_all", ("SELL ALL ORE/WOOD", "一键卖矿/木材") },
+            { "shop_gold_fmt", ("YOUR GOLD: {0} G", "当前金币：{0} G") },
+            { "eq_weapon", ("WEAPON", "武器") },
+            { "eq_shield", ("SHIELD", "盾牌") },
+            { "eq_charm", ("CHARM", "饰品") },
+            { "eq_empty_fmt", ("Empty {0}", "未装备{0}") },
+            { "hero_stats_fmt", ("HERO LV.{0}\nATK:   {1} (+{2})\nHP:    {3} / {4}\nCRIT:  {5}%\nSPD:   {6:0.0}\nBLOCK: {7}%", "英雄等级 LV.{0}\n攻击力：{1} (+{2})\n生命值：{3} / {4}\n暴击率：{5}%\n移动速度：{6:0.0}\n格挡减伤：{7}%") },
+            { "bag_select_prompt", ("SELECT AN ITEM", "请选择一件物品") },
+            { "bag_select_sub", ("Click a bag slot to inspect, equip, or consume.", "点击任意背包格查看详情、穿戴或使用。") },
+            { "bag_select_tip", ("Tip: Press [1] for Roast Meat, [2] for Elixir in battle.", "提示：战斗中按 [1] 吃烤肉回血，按 [2] 喝灵药。") },
+            { "btn_use_equip", ("USE / EQUIP", "使用 / 装备") },
+            { "btn_equip_gear", ("EQUIP GEAR", "穿戴装备") },
+            { "btn_use_item", ("USE ITEM", "立即使用") },
+            { "btn_sell_at_shop", ("SELL AT SHOP", "请去商店出售") },
+            { "btn_drop", ("DROP", "丢弃") },
+            { "shop_empty_bag", ("BAG IS EMPTY", "背包暂无物品") },
+            { "shop_welcome", ("MERCHANT BARNABY", "商人巴纳比") },
+            { "shop_welcome_sub", ("Browse weapons, shields, potions & sell loot.", "选购武器、盾牌、药水，或出售战利品与矿石。") },
+            { "shop_welcome_tip", ("Tip: Chop trees in East woods or mine Gold in West fields!", "提示：去东方砍树或西方挖金矿可快速赚取金币！") },
+            { "btn_buy_fmt", ("BUY FOR {0} G", "花费 {0} G 购买") },
+            { "btn_need_fmt", ("NEED {0} G", "金币不足 ({0} G)") },
+            { "btn_sell_fmt", ("SELL FOR +{0} G", "出售获得 +{0} G") },
+            { "msg_bag_full", ("Bag is full!", "背包已满！") },
+            { "msg_no_gold", ("Not enough Gold!", "金币不足！") },
+            { "msg_hp_full", ("HP is already full!", "生命值已满！") },
+            { "msg_no_mat", ("No materials to sell.", "背包里没有可出售的矿石或木材。") },
+            { "msg_equipped_fmt", ("Equipped {0}", "已装备：{0}") },
+            { "msg_bought_fmt", ("Purchased {0}!", "购买成功：{0}！") },
+            { "msg_sold_fmt", ("Sold {0} (+{1}G)", "已出售 {0} (+{1}G)") },
+            { "msg_sold_all_fmt", ("Sold {0} materials (+{1}G)!", "已一键售出 {0} 份材料 (+{1}G)！") },
+            { "msg_dropped_fmt", ("Discarded {0}", "已丢弃：{0}") },
+            { "meta_sell_fmt", ("{0} · {1}   ·   SELL: {2}G", "{0} · {1}   ·   售价：{2}G") },
+
+            // Categories & Rarities
+            { "cat_Weapon", ("Weapon", "武器") },
+            { "cat_Shield", ("Shield", "盾牌") },
+            { "cat_Accessory", ("Accessory", "饰品") },
+            { "cat_Consumable", ("Consumable", "消耗品") },
+            { "cat_Material", ("Material", "材料") },
+            { "rar_Common", ("Common", "普通") },
+            { "rar_Uncommon", ("Uncommon", "精良") },
+            { "rar_Rare", ("Rare", "稀有") },
+            { "rar_Epic", ("Epic", "史诗") },
+            { "rar_Legendary", ("Legendary", "传说") },
+
+            // Stat lines
+            { "stat_atk_fmt", ("+{0} Attack Damage", "+{0} 攻击力") },
+            { "stat_hp_fmt", ("+{0} Max HP", "+{0} 最大生命值") },
+            { "stat_spd_fmt", ("+{0:0.0} Move Speed", "+{0:0.0} 移动速度") },
+            { "stat_crit_fmt", ("+{0}% Crit Chance", "+{0}% 暴击率") },
+            { "stat_guard_fmt", ("+{0}% Shield Block", "+{0}% 格挡减伤") },
+            { "stat_gold_fmt", ("+{0} Bonus Gold / Kill", "击杀额外 +{0} 金币") },
+            { "stat_heal_fmt", ("Restores {0} HP", "立即回复 {0} 点生命") },
+            { "stat_reset_cd", ("Resets Dash & Whirlwind CD", "立即重置冲刺与旋风斩冷却") },
+            { "stat_material_hint", ("Trade material — sell to Merchant for Gold.", "采集材料 — 可卖给安全区商人换取金币。") },
+
+            // 13 Items (Name & Description)
+            { "item_iron_blade_name", ("Knight's Iron Blade", "骑士铁剑") },
+            { "item_iron_blade_desc", ("Trusted standard-issue broadsword of the Blue Bastion.", "蓝方堡垒制式宽刃铁剑，可靠耐用。") },
+            { "item_steel_dirk_name", ("Swift Steel Dirk", "疾风钢匕") },
+            { "item_steel_dirk_desc", ("Light razor blade prized by scouts for quick strikes and speed.", "轻巧锋利的侦察短刃，提升移速与暴击。") },
+            { "item_battle_axe_name", ("Timber Battle Axe", "伐木战斧") },
+            { "item_battle_axe_desc", ("Heavy steel cleaver forged to split shields and oak alike.", "沉重精钢战斧，破盾劈木无所不能。") },
+            { "item_war_hammer_name", ("Bastion War Hammer", "堡垒攻城战锤") },
+            { "item_war_hammer_desc", ("Crushing siege mallet that bolsters both strike power and vitality.", "重型攻城战锤，大幅提升攻击与生命上限。") },
+            { "item_royal_blade_name", ("Gilded Royal Blade", "鎏金王权大剑") },
+            { "item_royal_blade_desc", ("Masterwork golden greatsword of the Archipelago Kings.", "群岛国王的传世金剑，威力与暴击皆登峰造极。") },
+            { "item_oak_buckler_name", ("Oak Knight Buckler", "橡木骑士盾") },
+            { "item_oak_buckler_desc", ("Reinforced oak-and-steel heater shield.", "包铁橡木盾牌，增强生命与举盾减伤。") },
+            { "item_aegis_shield_name", ("Aegis Bastion Shield", "圣盾·堡垒壁垒") },
+            { "item_aegis_shield_desc", ("Gilded tower shield that turns away even a Lancer's charge.", "鎏金重型塔盾，可稳稳抵挡黑甲枪骑的冲锋。") },
+            { "item_lucky_pickaxe_name", ("Prospector's Pick", "探矿者鹤嘴镐") },
+            { "item_lucky_pickaxe_desc", ("Worn at the belt — grants +5 extra Gold on every enemy slain.", "随身佩带的幸运矿镐，每次击杀额外获得 5 金币。") },
+            { "item_lucky_duck_name", ("Golden Duck Charm", "黄金小黄鸭护符") },
+            { "item_lucky_duck_desc", ("A mysterious squeaky relic found in the southeastern cove.", "在东南海湾发现的神秘彩蛋护符，全属性大幅提升！") },
+            { "item_roast_meat_name", ("Roast Meat", "香烤肉排") },
+            { "item_roast_meat_desc", ("Hearty campfire steak. Press [1] anytime to heal 60 HP.", "香气四溢的烤肉，战斗中随时按 [1] 回复 60 生命。") },
+            { "item_monk_elixir_name", ("Sanctuary Elixir", "圣殿灵药") },
+            { "item_monk_elixir_desc", ("Blessed tonic. Press [2] to heal 130 HP and reset Dash & Whirlwind.", "牧师祝圣的秘药，按 [2] 回 130 血并重置技能冷却。") },
+            { "item_oak_timber_name", ("Oak Timber", "橡木原木") },
+            { "item_oak_timber_desc", ("Fresh lumber chopped in Emerald Timberwoods. Sell to Barnaby!", "在东方翡翠林地砍伐的优质原木，可卖给商人换金币。") },
+            { "item_gold_ore_name", ("Gold Ore Nugget", "金矿原石") },
+            { "item_gold_ore_desc", ("Rich gold vein chunk mined in Sunlit Goldfields. High value!", "在西方金色矿原开采的高纯度金矿石，市场售价极高。") },
+
+            // Boss & Camp Names
+            { "boss_yellow", ("Timber Bandit Chief", "林地强盗头领") },
+            { "boss_red", ("Crimson Warlord", "猩红掠夺领主") },
+            { "boss_purple", ("Violet Arch-Templar", "紫罗兰高阶圣殿骑士") },
+            { "boss_black", ("Black Lancer Commander", "黑甲枪骑指挥官") },
+            { "camp_east", ("Emerald Timberwoods Outpost", "翡翠林地前哨") },
+            { "camp_west", ("Sunlit Goldfields Camp", "金色矿原营地") },
+            { "camp_north", ("Violet Sanctuary Altar", "紫罗兰圣殿祭坛") },
+            { "camp_south", ("Obsidian Citadel", "黑曜石要塞") }
+        };
+
+        private static void EnsureInit()
+        {
+            if (_initialized) return;
+            _initialized = true;
+            int saved = PlayerPrefs.GetInt(PrefLang, (int)GameLanguage.SimplifiedChinese);
+            _current = saved == (int)GameLanguage.English ? GameLanguage.English : GameLanguage.SimplifiedChinese;
+        }
+
+        public static void SetLanguage(GameLanguage lang)
+        {
+            EnsureInit();
+            if (_current == lang) return;
+            _current = lang;
+            PlayerPrefs.SetInt(PrefLang, (int)_current);
+            PlayerPrefs.Save();
+            OnLanguageChanged?.Invoke(_current);
+        }
+
+        public static void ToggleLanguage()
+        {
+            SetLanguage(Current == GameLanguage.SimplifiedChinese ? GameLanguage.English : GameLanguage.SimplifiedChinese);
+        }
+
+        public static string Get(string key, string fallback = "")
+        {
+            EnsureInit();
+            if (string.IsNullOrEmpty(key)) return fallback;
+            if (Table.TryGetValue(key, out var pair))
+            {
+                return _current == GameLanguage.SimplifiedChinese ? pair.zh : pair.en;
+            }
+            return string.IsNullOrEmpty(fallback) ? key : fallback;
+        }
+
+        public static string Format(string key, params object[] args)
+        {
+            string fmt = Get(key);
+            try { return string.Format(fmt, args); }
+            catch { return fmt; }
+        }
+
+        public static Font GetCjkFont()
+        {
+            if (_cjkFont != null) return _cjkFont;
+            try
+            {
+                _cjkFont = Font.CreateDynamicFontFromOSFont(
+                    new[] { "Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "Segoe UI", "Arial" }, 28);
+            }
+            catch
+            {
+                _cjkFont = null;
+            }
+            if (_cjkFont == null) _cjkFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_cjkFont == null) _cjkFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            return _cjkFont;
+        }
+
+        public static int ValidateCompleteness(out int emptyEntries)
+        {
+            emptyEntries = 0;
+            foreach (var kv in Table)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Value.en) || string.IsNullOrWhiteSpace(kv.Value.zh))
+                {
+                    emptyEntries++;
+                }
+            }
+            return Table.Count;
+        }
+    }
+}

@@ -180,6 +180,7 @@ namespace TinySwordsARPG.UI
             {
                 GameManager.Instance.OnStatsChanged += HandleStatsChanged;
             }
+            L10n.OnLanguageChanged += HandleLanguageChanged;
 
             if (bagPanelRoot != null) bagPanelRoot.SetActive(false);
             if (shopPanelRoot != null) shopPanelRoot.SetActive(false);
@@ -197,6 +198,12 @@ namespace TinySwordsARPG.UI
             {
                 GameManager.Instance.OnStatsChanged -= HandleStatsChanged;
             }
+            L10n.OnLanguageChanged -= HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage lang)
+        {
+            RefreshAll();
         }
 
         private void Update()
@@ -289,18 +296,15 @@ namespace TinySwordsARPG.UI
             {
                 var p = PlayerController.Instance;
                 int lv = GameManager.Instance != null ? GameManager.Instance.Level : 1;
-                heroStatsText.text =
-                    $"HERO LV.{lv}\n" +
-                    $"ATK:   {p.EffectiveAttack1} (+{inv.BonusAttack})\n" +
-                    $"HP:    {p.Health.CurrentHp} / {p.Health.MaxHp}\n" +
-                    $"CRIT:  {Mathf.RoundToInt(p.EffectiveCritChance * 100f)}%\n" +
-                    $"SPD:   {p.EffectiveMoveSpeed:0.0}\n" +
-                    $"BLOCK: {Mathf.RoundToInt(p.EffectiveGuardReduction * 100f)}%";
+                heroStatsText.text = L10n.Format("hero_stats_fmt",
+                    lv, p.EffectiveAttack1, inv.BonusAttack, p.Health.CurrentHp, p.Health.MaxHp,
+                    Mathf.RoundToInt(p.EffectiveCritChance * 100f), p.EffectiveMoveSpeed,
+                    Mathf.RoundToInt(p.EffectiveGuardReduction * 100f));
             }
 
-            SetEquipSlotVisual(equipWeaponIcon, equipWeaponLabel, inv.EquippedWeapon, "WEAPON");
-            SetEquipSlotVisual(equipShieldIcon, equipShieldLabel, inv.EquippedShield, "SHIELD");
-            SetEquipSlotVisual(equipAccessoryIcon, equipAccessoryLabel, inv.EquippedAccessory, "CHARM");
+            SetEquipSlotVisual(equipWeaponIcon, equipWeaponLabel, inv.EquippedWeapon, L10n.Get("eq_weapon"));
+            SetEquipSlotVisual(equipShieldIcon, equipShieldLabel, inv.EquippedShield, L10n.Get("eq_shield"));
+            SetEquipSlotVisual(equipAccessoryIcon, equipAccessoryLabel, inv.EquippedAccessory, L10n.Get("eq_charm"));
 
             // Auto-select first non-empty slot if needed
             if (_selectedBagSlot < 0 || _selectedBagSlot >= inv.BagSlots.Length || inv.BagSlots[_selectedBagSlot].IsEmpty)
@@ -356,7 +360,7 @@ namespace TinySwordsARPG.UI
             }
             if (label != null)
             {
-                label.text = item != null ? item.displayName : $"Empty {fallback}";
+                label.text = item != null ? item.LocalizedName : L10n.Format("eq_empty_fmt", fallback);
                 label.color = item != null ? item.GetRarityColor() : new Color(0.65f, 0.62f, 0.58f);
             }
         }
@@ -382,27 +386,27 @@ namespace TinySwordsARPG.UI
 
             if (!hasItem)
             {
-                if (bagDetailName != null) { bagDetailName.text = "SELECT AN ITEM"; bagDetailName.color = new Color(0.35f, 0.30f, 0.25f); }
-                if (bagDetailMeta != null) bagDetailMeta.text = "Click a bag slot to inspect, equip, or consume.";
+                if (bagDetailName != null) { bagDetailName.text = L10n.Get("bag_select_prompt"); bagDetailName.color = new Color(0.35f, 0.30f, 0.25f); }
+                if (bagDetailMeta != null) bagDetailMeta.text = L10n.Get("bag_select_sub");
                 if (bagDetailStats != null) bagDetailStats.text = "";
-                if (bagDetailDesc != null) bagDetailDesc.text = "Tip: Press 1 for Roast Meat, 2 for Elixir during battle.";
+                if (bagDetailDesc != null) bagDetailDesc.text = L10n.Get("bag_select_tip");
                 if (bagActionBtn != null) bagActionBtn.interactable = false;
-                if (bagActionBtnLabel != null) bagActionBtnLabel.text = "USE / EQUIP";
+                if (bagActionBtnLabel != null) bagActionBtnLabel.text = L10n.Get("btn_use_equip");
                 if (bagDropBtn != null) bagDropBtn.interactable = false;
                 return;
             }
 
             ItemData item = slot.item;
-            if (bagDetailName != null) { bagDetailName.text = item.displayName; bagDetailName.color = item.GetRarityColor(); }
-            if (bagDetailMeta != null) bagDetailMeta.text = $"{item.rarity.ToString().ToUpper()} {item.category.ToString().ToUpper()}   ·   SELL: {item.sellPrice}G";
+            if (bagDetailName != null) { bagDetailName.text = item.LocalizedName; bagDetailName.color = item.GetRarityColor(); }
+            if (bagDetailMeta != null) bagDetailMeta.text = L10n.Format("meta_sell_fmt", item.LocalizedRarity, item.LocalizedCategory, item.sellPrice);
             if (bagDetailStats != null) bagDetailStats.text = item.GetStatsSummary();
-            if (bagDetailDesc != null) bagDetailDesc.text = item.description;
+            if (bagDetailDesc != null) bagDetailDesc.text = item.LocalizedDescription;
 
             bool usable = item.IsEquipment || item.category == ItemCategory.Consumable;
             if (bagActionBtn != null) bagActionBtn.interactable = usable;
             if (bagActionBtnLabel != null)
             {
-                bagActionBtnLabel.text = item.IsEquipment ? "EQUIP GEAR" : (item.category == ItemCategory.Consumable ? "USE ITEM" : "SELL AT SHOP");
+                bagActionBtnLabel.text = item.IsEquipment ? L10n.Get("btn_equip_gear") : (item.category == ItemCategory.Consumable ? L10n.Get("btn_use_item") : L10n.Get("btn_sell_at_shop"));
             }
             if (bagDropBtn != null) bagDropBtn.interactable = true;
         }
@@ -438,7 +442,7 @@ namespace TinySwordsARPG.UI
             if (inv == null) return;
 
             int gold = GameManager.Instance != null ? GameManager.Instance.Gold : 0;
-            if (shopGoldText != null) shopGoldText.text = $"YOUR GOLD:  {gold} G";
+            if (shopGoldText != null) shopGoldText.text = L10n.Format("shop_gold_fmt", gold);
 
             _sellableBagIndices.Clear();
             if (_shopInSellMode)
@@ -470,7 +474,7 @@ namespace TinySwordsARPG.UI
                 }
                 if (shopEntryNames[i] != null)
                 {
-                    shopEntryNames[i].text = qty > 1 ? $"{item.displayName} (x{qty})" : item.displayName;
+                    shopEntryNames[i].text = qty > 1 ? $"{item.LocalizedName} (x{qty})" : item.LocalizedName;
                     shopEntryNames[i].color = item.GetRarityColor();
                 }
                 if (shopEntryPrices[i] != null)
@@ -515,30 +519,30 @@ namespace TinySwordsARPG.UI
 
             if (item == null)
             {
-                if (shopDetailName != null) { shopDetailName.text = _shopInSellMode ? "BAG IS EMPTY" : "MERCHANT BARNABY"; shopDetailName.color = new Color(0.35f, 0.30f, 0.25f); }
-                if (shopDetailMeta != null) shopDetailMeta.text = "Browse weapons, shields, potions & sell loot.";
+                if (shopDetailName != null) { shopDetailName.text = _shopInSellMode ? L10n.Get("shop_empty_bag") : L10n.Get("shop_welcome"); shopDetailName.color = new Color(0.35f, 0.30f, 0.25f); }
+                if (shopDetailMeta != null) shopDetailMeta.text = L10n.Get("shop_welcome_sub");
                 if (shopDetailStats != null) shopDetailStats.text = "";
-                if (shopDetailDesc != null) shopDetailDesc.text = "Tip: Chop trees in Emerald Timberwoods or mine Gold Stones in Sunlit Goldfields to earn Gold fast!";
+                if (shopDetailDesc != null) shopDetailDesc.text = L10n.Get("shop_welcome_tip");
                 if (shopConfirmBtn != null) shopConfirmBtn.interactable = false;
-                if (shopConfirmBtnLabel != null) shopConfirmBtnLabel.text = _shopInSellMode ? "SELL" : "BUY";
+                if (shopConfirmBtnLabel != null) shopConfirmBtnLabel.text = _shopInSellMode ? L10n.Get("shop_tab_sell") : L10n.Get("shop_tab_buy");
                 return;
             }
 
-            if (shopDetailName != null) { shopDetailName.text = item.displayName; shopDetailName.color = item.GetRarityColor(); }
-            if (shopDetailMeta != null) shopDetailMeta.text = $"{item.rarity.ToString().ToUpper()} {item.category.ToString().ToUpper()}";
+            if (shopDetailName != null) { shopDetailName.text = item.LocalizedName; shopDetailName.color = item.GetRarityColor(); }
+            if (shopDetailMeta != null) shopDetailMeta.text = $"{item.LocalizedRarity} · {item.LocalizedCategory}";
             if (shopDetailStats != null) shopDetailStats.text = item.GetStatsSummary();
-            if (shopDetailDesc != null) shopDetailDesc.text = item.description;
+            if (shopDetailDesc != null) shopDetailDesc.text = item.LocalizedDescription;
 
             if (_shopInSellMode)
             {
                 if (shopConfirmBtn != null) shopConfirmBtn.interactable = true;
-                if (shopConfirmBtnLabel != null) shopConfirmBtnLabel.text = $"SELL FOR +{item.sellPrice} G";
+                if (shopConfirmBtnLabel != null) shopConfirmBtnLabel.text = L10n.Format("btn_sell_fmt", item.sellPrice);
             }
             else
             {
                 bool canBuy = gold >= item.buyPrice;
                 if (shopConfirmBtn != null) shopConfirmBtn.interactable = canBuy;
-                if (shopConfirmBtnLabel != null) shopConfirmBtnLabel.text = canBuy ? $"BUY FOR {item.buyPrice} G" : $"NEED {item.buyPrice} G";
+                if (shopConfirmBtnLabel != null) shopConfirmBtnLabel.text = canBuy ? L10n.Format("btn_buy_fmt", item.buyPrice) : L10n.Format("btn_need_fmt", item.buyPrice);
             }
         }
 
