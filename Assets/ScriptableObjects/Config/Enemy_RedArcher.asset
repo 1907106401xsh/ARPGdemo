@@ -15,18 +15,18 @@ MonoBehaviour:
   displayName: Crimson Marksman
   role: 1
   isBoss: 0
-  maxHp: 48
-  moveSpeed: 2.55
+  maxHp: 58
+  moveSpeed: 2.6
   knockbackResistance: 0.15
-  attackDamage: 12
-  attackRange: 7.8
-  preferredRange: 5.6
-  attackCooldown: 2.05
-  telegraphDuration: 0.46
+  attackDamage: 14
+  attackRange: 8
+  preferredRange: 5.8
+  attackCooldown: 1.95
+  telegraphDuration: 0.42
   projectileSpeed: 9
-  healAmount: 24
-  healRadius: 4.2
-  scoreValue: 120
-  xpValue: 32
-  goldDropCount: 2
-  meatDropChance: 0.24
+  healAmount: 28
+  healRadius: 5
+  scoreValue: 130
+  xpValue: 36
+  goldDropCount: 3
+  meatDropChance: 0.25

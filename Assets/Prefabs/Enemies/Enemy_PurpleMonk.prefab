@@ -223,4 +223,6 @@ MonoBehaviour:
   deathFxPrefab: {fileID: 7921466978071155498, guid: 49c090ea79752a940aa61ee3d4c70b5e, type: 3}
   goldPickupPrefab: {fileID: 6502901934700127273, guid: eeec5ff7655e19547b80559ae20860c3, type: 3}
   meatPickupPrefab: {fileID: 7122803347897855418, guid: f73cfdb07ea9dd24eb968168d8a93eb5, type: 3}
+  aggroRadius: 11.5
+  leashRadius: 20
   healEffectFxPrefab: {fileID: 6496162435863501917, guid: 86f5a12b7b86c8c4db4b8a2fd96fff22, type: 3}

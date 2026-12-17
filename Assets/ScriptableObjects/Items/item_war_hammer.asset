@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 099d4ea7668343442bc92f10cdda132e, type: 3}
+  m_Name: item_war_hammer
+  m_EditorClassIdentifier: 
+  itemId: item_war_hammer
+  displayName: Bastion War Hammer
+  description: Crushing siege mallet that bolsters both strike power and vitality.
+  category: 0
+  rarity: 3
+  icon: {fileID: 21300000, guid: cb2df8f9b9a1dd94b9d1c61c3f179298, type: 3}
+  iconTint: {r: 1, g: 1, b: 1, a: 1}
+  buyPrice: 190
+  sellPrice: 90
+  maxStack: 1
+  bonusAttack: 30
+  bonusMaxHp: 35
+  bonusMoveSpeed: 0
+  bonusCritChance: 0
+  bonusGuardReduction: 0
+  bonusGoldOnKill: 0
+  healAmount: 0
+  resetSkillCooldowns: 0

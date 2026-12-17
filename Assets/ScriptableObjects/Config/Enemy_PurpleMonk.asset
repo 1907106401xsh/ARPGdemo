@@ -15,18 +15,18 @@ MonoBehaviour:
   displayName: Violet Cleric
   role: 3
   isBoss: 0
-  maxHp: 58
-  moveSpeed: 2.4
+  maxHp: 72
+  moveSpeed: 2.5
   knockbackResistance: 0.15
-  attackDamage: 8
-  attackRange: 1.45
-  preferredRange: 1.2
-  attackCooldown: 3.2
-  telegraphDuration: 0.55
-  projectileSpeed: 8.8
-  healAmount: 26
-  healRadius: 4.6
-  scoreValue: 160
-  xpValue: 40
-  goldDropCount: 3
+  attackDamage: 10
+  attackRange: 5
+  preferredRange: 5
+  attackCooldown: 3
+  telegraphDuration: 0.42
+  projectileSpeed: 9
+  healAmount: 28
+  healRadius: 5
+  scoreValue: 180
+  xpValue: 48
+  goldDropCount: 4
   meatDropChance: 0.45

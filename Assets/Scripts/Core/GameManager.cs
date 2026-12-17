@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using TinySwordsARPG.Audio;
+using TinySwordsARPG.UI;
 
 namespace TinySwordsARPG.Core
 {
@@ -20,7 +21,8 @@ namespace TinySwordsARPG.Core
         private static bool _skipTitleOnReload = false;
 
         [Header("Progression")]
-        [SerializeField] private int baseXpToLevel = 60;
+        [SerializeField] private int startingGold = 45;
+        [SerializeField] private int baseXpToLevel = 65;
         [SerializeField] private float xpGrowthFactor = 1.45f;
 
         public GameState State { get; private set; } = GameState.Title;
@@ -52,6 +54,7 @@ namespace TinySwordsARPG.Core
             Instance = this;
             Time.timeScale = 1f;
             XpToNextLevel = baseXpToLevel;
+            Gold = startingGold;
         }
 
         private void Start()
@@ -71,9 +74,13 @@ namespace TinySwordsARPG.Core
         {
             if (State == GameState.Playing)
             {
-                RunElapsedTime += Time.deltaTime;
+                bool modalOpen = InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen;
+                if (!modalOpen)
+                {
+                    RunElapsedTime += Time.deltaTime;
+                }
 
-                if (ComboCount > 0)
+                if (ComboCount > 0 && !modalOpen)
                 {
                     _comboTimer -= Time.deltaTime;
                     if (_comboTimer <= 0f)
@@ -85,7 +92,14 @@ namespace TinySwordsARPG.Core
 
                 if (Input.GetKeyDown(KeyCode.Escape))
                 {
-                    PauseGame();
+                    if (modalOpen)
+                    {
+                        InventoryShopUI.Instance.CloseAll();
+                    }
+                    else
+                    {
+                        PauseGame();
+                    }
                 }
             }
             else if (State == GameState.Paused)
@@ -101,7 +115,7 @@ namespace TinySwordsARPG.Core
         {
             Time.timeScale = 1f;
             Score = 0;
-            Gold = 0;
+            Gold = startingGold;
             Kills = 0;
             Level = 1;
             CurrentXp = 0;
@@ -134,9 +148,18 @@ namespace TinySwordsARPG.Core
             AudioManager.Instance?.PlayUIClick();
         }
 
+        public void ContinueFreeRoam()
+        {
+            if (State != GameState.Won) return;
+            Time.timeScale = 1f;
+            SetState(GameState.Playing);
+            AudioManager.Instance?.PlayUIClick();
+        }
+
         public void TriggerVictory()
         {
             if (State != GameState.Playing) return;
+            InventoryShopUI.Instance?.CloseAll();
             SetState(GameState.Won);
             AudioManager.Instance?.PlayVictory();
         }
@@ -144,6 +167,7 @@ namespace TinySwordsARPG.Core
         public void TriggerDefeat()
         {
             if (State != GameState.Playing) return;
+            InventoryShopUI.Instance?.CloseAll();
             SetState(GameState.Lost);
             AudioManager.Instance?.PlayDefeat();
         }
@@ -182,13 +206,24 @@ namespace TinySwordsARPG.Core
             AddXp(xpReward);
         }
 
-        public void AddGold(int amount)
+        public void AddGold(int amount, bool grantXp = true)
         {
-            if (State != GameState.Playing) return;
+            if (amount <= 0) return;
             Gold += amount;
             Score += amount * 10;
             OnStatsChanged?.Invoke(Score, Gold, Kills);
-            AddXp(amount * 4);
+            if (grantXp)
+            {
+                AddXp(amount * 3);
+            }
+        }
+
+        public bool SpendGold(int amount)
+        {
+            if (amount <= 0 || Gold < amount) return false;
+            Gold -= amount;
+            OnStatsChanged?.Invoke(Score, Gold, Kills);
+            return true;
         }
 
         public void AddXp(int amount)

@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TinySwordsARPG.Core;
 using TinySwordsARPG.Enemies;
+using TinySwordsARPG.Inventory;
 using TinySwordsARPG.Player;
 using TinySwordsARPG.World;
 
@@ -17,22 +18,28 @@ namespace TinySwordsARPG.UI
         [SerializeField] private Text hpValueText;
         [SerializeField] private Image xpFillImage;
         [SerializeField] private Text levelText;
+        [SerializeField] private Text goldText;
+        [SerializeField] private Button bagButton;
+        [SerializeField] private Button hotbarBagButton;
+        [SerializeField] private Button pauseButton;
 
-        [Header("Skill Cooldowns")]
+        [Header("Hotbar & Cooldowns")]
+        [SerializeField] private Text meatCountText;
+        [SerializeField] private Text elixirCountText;
         [SerializeField] private Image dashCooldownOverlay;
         [SerializeField] private Text dashStatusText;
         [SerializeField] private Image spinCooldownOverlay;
         [SerializeField] private Text spinStatusText;
+        [SerializeField] private GameObject interactHintRoot;
+        [SerializeField] private Text interactHintText;
 
-        [Header("Objective & Wave")]
-        [SerializeField] private Text waveGoalText;
+        [Header("Objective & Boss")]
+        [SerializeField] private Text objectiveText;
         [SerializeField] private GameObject bossBarRoot;
         [SerializeField] private Text bossNameText;
         [SerializeField] private Image bossHpFillImage;
 
-        [Header("Score & Combo")]
-        [SerializeField] private Text goldText;
-        [SerializeField] private Text scoreText;
+        [Header("Combo")]
         [SerializeField] private GameObject comboRoot;
         [SerializeField] private Text comboText;
 
@@ -40,37 +47,47 @@ namespace TinySwordsARPG.UI
         private float _targetXpFill = 0f;
         private float _targetBossFill = 1f;
         private EnemyBase _trackedBoss;
-        private int _currentWave = 1;
-        private int _totalWaves = 3;
-        private int _enemiesLeft = 0;
 
         public void BindReferences(
-            GameObject root, Image hpFill, Text hpTxt, Image xpFill, Text lvlTxt,
+            GameObject root, Image hpFill, Text hpTxt, Image xpFill, Text lvlTxt, Text gold,
+            Button bagBtn, Button hotbarBagBtn, Button pauseBtn,
+            Text meatCnt, Text elixirCnt,
             Image dashCd, Text dashTxt, Image spinCd, Text spinTxt,
-            Text waveGoal, GameObject bossRoot, Text bossName, Image bossFill,
-            Text gold, Text score, GameObject comboObj, Text comboTxt)
+            GameObject interactRoot, Text interactTxt,
+            Text objTxt, GameObject bossRoot, Text bossName, Image bossFill,
+            GameObject comboObj, Text comboTxt)
         {
             hudRoot = root;
             hpFillImage = hpFill;
             hpValueText = hpTxt;
             xpFillImage = xpFill;
             levelText = lvlTxt;
+            goldText = gold;
+            bagButton = bagBtn;
+            hotbarBagButton = hotbarBagBtn;
+            pauseButton = pauseBtn;
+            meatCountText = meatCnt;
+            elixirCountText = elixirCnt;
             dashCooldownOverlay = dashCd;
             dashStatusText = dashTxt;
             spinCooldownOverlay = spinCd;
             spinStatusText = spinTxt;
-            waveGoalText = waveGoal;
+            interactHintRoot = interactRoot;
+            interactHintText = interactTxt;
+            objectiveText = objTxt;
             bossBarRoot = bossRoot;
             bossNameText = bossName;
             bossHpFillImage = bossFill;
-            goldText = gold;
-            scoreText = score;
             comboRoot = comboObj;
             comboText = comboTxt;
         }
 
         private void Start()
         {
+            if (bagButton != null) bagButton.onClick.AddListener(() => InventoryShopUI.Instance?.OpenBag());
+            if (hotbarBagButton != null) hotbarBagButton.onClick.AddListener(() => InventoryShopUI.Instance?.OpenBag());
+            if (pauseButton != null) pauseButton.onClick.AddListener(() => GameManager.Instance?.PauseGame());
+
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.OnStateChanged += HandleStateChanged;
@@ -89,15 +106,21 @@ namespace TinySwordsARPG.UI
                 HandlePlayerHealthChanged(PlayerController.Instance.Health.CurrentHp, PlayerController.Instance.Health.MaxHp);
             }
 
-            if (WaveSpawner.Instance != null)
+            if (OpenWorldDirector.Instance != null)
             {
-                WaveSpawner.Instance.OnWaveStarted += HandleWaveStarted;
-                WaveSpawner.Instance.OnEnemiesRemainingChanged += HandleEnemiesRemainingChanged;
-                WaveSpawner.Instance.OnBossSpawned += HandleBossSpawned;
+                OpenWorldDirector.Instance.OnObjectiveProgressChanged += HandleObjectiveChanged;
+                OpenWorldDirector.Instance.OnActiveBossChanged += HandleBossChanged;
+            }
+
+            if (InventorySystem.Instance != null)
+            {
+                InventorySystem.Instance.OnInventoryChanged += RefreshConsumableCounts;
+                RefreshConsumableCounts();
             }
 
             if (bossBarRoot != null) bossBarRoot.SetActive(false);
             if (comboRoot != null) comboRoot.SetActive(false);
+            if (interactHintRoot != null) interactHintRoot.SetActive(false);
         }
 
         private void OnDestroy()
@@ -113,17 +136,19 @@ namespace TinySwordsARPG.UI
             {
                 PlayerController.Instance.Health.OnHealthChanged -= HandlePlayerHealthChanged;
             }
-            if (WaveSpawner.Instance != null)
+            if (OpenWorldDirector.Instance != null)
             {
-                WaveSpawner.Instance.OnWaveStarted -= HandleWaveStarted;
-                WaveSpawner.Instance.OnEnemiesRemainingChanged -= HandleEnemiesRemainingChanged;
-                WaveSpawner.Instance.OnBossSpawned -= HandleBossSpawned;
+                OpenWorldDirector.Instance.OnObjectiveProgressChanged -= HandleObjectiveChanged;
+                OpenWorldDirector.Instance.OnActiveBossChanged -= HandleBossChanged;
+            }
+            if (InventorySystem.Instance != null)
+            {
+                InventorySystem.Instance.OnInventoryChanged -= RefreshConsumableCounts;
             }
         }
 
         private void Update()
         {
-            // Smooth animated bar fills (numbers animate, never snap)
             if (hpFillImage != null)
             {
                 hpFillImage.fillAmount = Mathf.Lerp(hpFillImage.fillAmount, _targetHpFill, Time.unscaledDeltaTime * 9f);
@@ -158,6 +183,24 @@ namespace TinySwordsARPG.UI
                     }
                 }
             }
+
+            if (interactHintRoot != null)
+            {
+                var npc = WorldNpcInteractable.ActiveNearbyNpc;
+                bool show = npc != null && (InventoryShopUI.Instance == null || !InventoryShopUI.Instance.IsAnyOpen);
+                interactHintRoot.SetActive(show);
+                if (show && interactHintText != null)
+                {
+                    interactHintText.text = $"{npc.NpcName.ToUpper()}  ·  {npc.PromptAction}";
+                }
+            }
+        }
+
+        private void RefreshConsumableCounts()
+        {
+            if (InventorySystem.Instance == null) return;
+            if (meatCountText != null) meatCountText.text = $"x{InventorySystem.Instance.GetItemCount("item_roast_meat")}";
+            if (elixirCountText != null) elixirCountText.text = $"x{InventorySystem.Instance.GetItemCount("item_monk_elixir")}";
         }
 
         private void HandleStateChanged(GameState state)
@@ -182,8 +225,7 @@ namespace TinySwordsARPG.UI
 
         private void HandleStatsChanged(int score, int gold, int kills)
         {
-            if (goldText != null) goldText.text = $"GOLD  {gold}";
-            if (scoreText != null) scoreText.text = $"SCORE  {score}";
+            if (goldText != null) goldText.text = $"{gold} G";
         }
 
         private void HandleComboChanged(int combo)
@@ -195,28 +237,12 @@ namespace TinySwordsARPG.UI
             }
         }
 
-        private void HandleWaveStarted(int wave, int total, string title)
+        private void HandleObjectiveChanged(int cleared, int total, string label)
         {
-            _currentWave = wave;
-            _totalWaves = total;
-            RefreshWaveGoalText();
+            if (objectiveText != null) objectiveText.text = label;
         }
 
-        private void HandleEnemiesRemainingChanged(int count)
-        {
-            _enemiesLeft = count;
-            RefreshWaveGoalText();
-        }
-
-        private void RefreshWaveGoalText()
-        {
-            if (waveGoalText != null)
-            {
-                waveGoalText.text = $"WAVE {_currentWave}/{_totalWaves}   ·   DEFEAT ENEMIES: {_enemiesLeft}";
-            }
-        }
-
-        private void HandleBossSpawned(EnemyBase boss)
+        private void HandleBossChanged(EnemyBase boss)
         {
             if (_trackedBoss != null && _trackedBoss.Health != null)
             {
@@ -227,8 +253,8 @@ namespace TinySwordsARPG.UI
             if (boss != null)
             {
                 if (bossNameText != null) bossNameText.text = boss.Data != null ? boss.Data.displayName.ToUpper() : "COMMANDER";
-                _targetBossFill = 1f;
-                if (bossHpFillImage != null) bossHpFillImage.fillAmount = 1f;
+                _targetBossFill = (float)boss.Health.CurrentHp / Mathf.Max(1, boss.Health.MaxHp);
+                if (bossHpFillImage != null) bossHpFillImage.fillAmount = _targetBossFill;
                 boss.Health.OnHealthChanged += HandleBossHealthChanged;
             }
         }

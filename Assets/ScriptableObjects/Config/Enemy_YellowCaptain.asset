@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1a8042039c83f84e9ed45569e882f1b, type: 3}
+  m_Name: Enemy_YellowCaptain
+  m_EditorClassIdentifier: 
+  displayName: Timber Bandit Chief
+  role: 0
+  isBoss: 1
+  maxHp: 190
+  moveSpeed: 3
+  knockbackResistance: 0.62
+  attackDamage: 18
+  attackRange: 1.85
+  preferredRange: 1.4
+  attackCooldown: 1.5
+  telegraphDuration: 0.48
+  projectileSpeed: 9
+  healAmount: 28
+  healRadius: 5
+  scoreValue: 350
+  xpValue: 85
+  goldDropCount: 6
+  meatDropChance: 0.9

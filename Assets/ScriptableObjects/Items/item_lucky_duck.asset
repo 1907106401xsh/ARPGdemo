@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 099d4ea7668343442bc92f10cdda132e, type: 3}
+  m_Name: item_lucky_duck
+  m_EditorClassIdentifier: 
+  itemId: item_lucky_duck
+  displayName: Golden Duck Charm
+  description: A mysterious squeaky relic found in the southeastern cove.
+  category: 2
+  rarity: 4
+  icon: {fileID: -242623935, guid: 031c8c4c33fbd1a49beac5cc6bdcd2a7, type: 3}
+  iconTint: {r: 1, g: 1, b: 1, a: 1}
+  buyPrice: 500
+  sellPrice: 200
+  maxStack: 1
+  bonusAttack: 0
+  bonusMaxHp: 50
+  bonusMoveSpeed: 0.9
+  bonusCritChance: 0.2
+  bonusGuardReduction: 0
+  bonusGoldOnKill: 10
+  healAmount: 0
+  resetSkillCooldowns: 0

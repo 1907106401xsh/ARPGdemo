@@ -15,18 +15,18 @@ MonoBehaviour:
   displayName: Crimson Raider
   role: 0
   isBoss: 0
-  maxHp: 65
-  moveSpeed: 2.85
+  maxHp: 80
+  moveSpeed: 2.95
   knockbackResistance: 0.15
-  attackDamage: 14
-  attackRange: 1.5
+  attackDamage: 15
+  attackRange: 1.55
   preferredRange: 1.2
-  attackCooldown: 1.35
+  attackCooldown: 1.3
   telegraphDuration: 0.42
-  projectileSpeed: 8.8
-  healAmount: 24
-  healRadius: 4.2
-  scoreValue: 100
-  xpValue: 28
-  goldDropCount: 2
-  meatDropChance: 0.28
+  projectileSpeed: 9
+  healAmount: 28
+  healRadius: 5
+  scoreValue: 120
+  xpValue: 34
+  goldDropCount: 3
+  meatDropChance: 0.3

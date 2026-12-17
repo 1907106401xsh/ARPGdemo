@@ -5,8 +5,8 @@ using UnityEngine.UI;
 using TinySwordsARPG.Audio;
 using TinySwordsARPG.Combat;
 using TinySwordsARPG.Core;
+using TinySwordsARPG.Inventory;
 using TinySwordsARPG.Player;
-using TinySwordsARPG.World;
 
 namespace TinySwordsARPG.Enemies
 {
@@ -20,6 +20,8 @@ namespace TinySwordsARPG.Enemies
         [SerializeField] protected GameObject deathFxPrefab;
         [SerializeField] protected GameObject goldPickupPrefab;
         [SerializeField] protected GameObject meatPickupPrefab;
+        [SerializeField] protected float aggroRadius = 11.5f;
+        [SerializeField] protected float leashRadius = 20f;
 
         public EnemyData Data => data;
         public HealthSystem Health { get; private set; }
@@ -32,6 +34,8 @@ namespace TinySwordsARPG.Enemies
         protected float AttackCooldownTimer;
         protected bool IsActing;
         protected bool IsStaggered;
+        protected bool IsAggroed;
+        protected Vector2 HomePosition;
         protected Vector2 KnockbackVel;
 
         private GameObject _miniBarRoot;
@@ -46,6 +50,7 @@ namespace TinySwordsARPG.Enemies
             Rb.gravityScale = 0f;
             Rb.freezeRotation = true;
             Rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            HomePosition = transform.position;
 
             Health = GetComponent<HealthSystem>();
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
@@ -66,6 +71,7 @@ namespace TinySwordsARPG.Enemies
 
         protected virtual void Start()
         {
+            HomePosition = transform.position;
             if (PlayerController.Instance != null)
             {
                 PlayerTarget = PlayerController.Instance.transform;
@@ -94,6 +100,20 @@ namespace TinySwordsARPG.Enemies
                 PlayerTarget = PlayerController.Instance.transform;
             }
 
+            if (PlayerTarget != null)
+            {
+                float distToPlayer = Vector2.Distance(transform.position, PlayerTarget.position);
+                float distToHome = Vector2.Distance(transform.position, HomePosition);
+                if (!IsAggroed && distToPlayer <= aggroRadius)
+                {
+                    IsAggroed = true;
+                }
+                else if (IsAggroed && distToPlayer > leashRadius && distToHome > 6f)
+                {
+                    IsAggroed = false;
+                }
+            }
+
             if (AttackCooldownTimer > 0f)
             {
                 AttackCooldownTimer -= Time.deltaTime;
@@ -116,7 +136,17 @@ namespace TinySwordsARPG.Enemies
                 return;
             }
 
-            Vector2 moveVel = ComputeDesiredVelocity();
+            Vector2 moveVel;
+            if (!IsAggroed)
+            {
+                Vector2 toHome = HomePosition - (Vector2)transform.position;
+                moveVel = toHome.magnitude > 0.7f ? toHome.normalized * (data.moveSpeed * 0.65f) : Vector2.zero;
+            }
+            else
+            {
+                moveVel = ComputeDesiredVelocity();
+            }
+
             Vector2 sep = ComputeSeparation();
             Rb.velocity = moveVel + sep + KnockbackVel;
 
@@ -131,7 +161,7 @@ namespace TinySwordsARPG.Enemies
                 {
                     spriteRenderer.flipX = moveVel.x < 0f;
                 }
-                else if (PlayerTarget != null)
+                else if (IsAggroed && PlayerTarget != null)
                 {
                     float dx = PlayerTarget.position.x - transform.position.x;
                     if (Mathf.Abs(dx) > 0.1f) spriteRenderer.flipX = dx < 0f;
@@ -163,6 +193,7 @@ namespace TinySwordsARPG.Enemies
 
         public bool TakeDamage(DamageInfo info)
         {
+            IsAggroed = true;
             return Health.TakeDamage(info);
         }
 
@@ -225,6 +256,10 @@ namespace TinySwordsARPG.Enemies
             CameraRig2D.Instance?.AddShake(data.isBoss ? 0.7f : 0.28f);
 
             GameManager.Instance?.AddKillReward(data.scoreValue, data.xpValue);
+            if (InventorySystem.Instance != null && InventorySystem.Instance.BonusGoldOnKill > 0)
+            {
+                GameManager.Instance?.AddGold(InventorySystem.Instance.BonusGoldOnKill, grantXp: false);
+            }
             DropLoot();
 
             OnEnemyDied?.Invoke(this);
@@ -237,14 +272,14 @@ namespace TinySwordsARPG.Enemies
             {
                 for (int i = 0; i < data.goldDropCount; i++)
                 {
-                    Vector3 offset = new Vector3(UnityEngine.Random.Range(-0.45f, 0.45f), UnityEngine.Random.Range(-0.35f, 0.35f), 0f);
+                    Vector3 offset = new Vector3(UnityEngine.Random.Range(-0.5f, 0.5f), UnityEngine.Random.Range(-0.4f, 0.4f), 0f);
                     Instantiate(goldPickupPrefab, transform.position + offset, Quaternion.identity);
                 }
             }
 
             if (meatPickupPrefab != null && UnityEngine.Random.value <= data.meatDropChance)
             {
-                Vector3 offset = new Vector3(UnityEngine.Random.Range(-0.35f, 0.35f), UnityEngine.Random.Range(-0.35f, 0.35f), 0f);
+                Vector3 offset = new Vector3(UnityEngine.Random.Range(-0.4f, 0.4f), UnityEngine.Random.Range(-0.4f, 0.4f), 0f);
                 Instantiate(meatPickupPrefab, transform.position + offset, Quaternion.identity);
             }
         }
@@ -258,7 +293,7 @@ namespace TinySwordsARPG.Enemies
 
         private void BuildMiniHealthBar()
         {
-            if (data.isBoss) return; // Boss gets the big HUD Boss Bar
+            if (data.isBoss) return;
 
             _miniBarRoot = new GameObject("MiniHealthBar");
             _miniBarRoot.transform.SetParent(transform, false);

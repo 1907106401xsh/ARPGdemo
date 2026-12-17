@@ -150,9 +150,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   pickupType: 1
-  value: 32
-  magnetRange: 2.8
-  magnetSpeed: 7.5
+  value: 36
+  bagItemData: {fileID: 11400000, guid: 91e4db036a8b8b5429482edc16159359, type: 2}
+  magnetRange: 2.9
+  magnetSpeed: 7.8
   bobHeight: 0.12
   bobSpeed: 3.8
   pickupFxPrefab: {fileID: 6496162435863501917, guid: 86f5a12b7b86c8c4db4b8a2fd96fff22, type: 3}

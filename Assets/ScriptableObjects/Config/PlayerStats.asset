@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   maxHp: 130
   invulnerabilityDuration: 0.35
-  moveSpeed: 5.6
+  moveSpeed: 5.8
   guardMoveSpeed: 2.1
-  dashSpeed: 14
+  dashSpeed: 14.5
   dashDuration: 0.2
-  dashCooldown: 0.85
+  dashCooldown: 0.8
   attack1Damage: 24
   attack2Damage: 38
   attackRange: 1.65
@@ -29,7 +29,7 @@ MonoBehaviour:
   criticalChance: 0.18
   spinSkillDamage: 55
   spinSkillRadius: 2.6
-  spinSkillCooldown: 4.2
+  spinSkillCooldown: 4
   guardDamageReduction: 0.75
   perfectParryWindow: 0.26
   parryStaggerDuration: 1.2

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1a8042039c83f84e9ed45569e882f1b, type: 3}
+  m_Name: Enemy_PurpleArcher
+  m_EditorClassIdentifier: 
+  displayName: Violet Hunter
+  role: 1
+  isBoss: 0
+  maxHp: 68
+  moveSpeed: 2.65
+  knockbackResistance: 0.15
+  attackDamage: 15
+  attackRange: 8.2
+  preferredRange: 6
+  attackCooldown: 1.9
+  telegraphDuration: 0.42
+  projectileSpeed: 9
+  healAmount: 28
+  healRadius: 5
+  scoreValue: 155
+  xpValue: 44
+  goldDropCount: 3
+  meatDropChance: 0.28

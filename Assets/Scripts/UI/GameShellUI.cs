@@ -19,6 +19,7 @@ namespace TinySwordsARPG.UI
         [Header("End Screen")]
         [SerializeField] private Text endBannerTitle;
         [SerializeField] private Text endStatsText;
+        [SerializeField] private Button endContinueBtn;
 
         [Header("Milestone Toast & Flash")]
         [SerializeField] private GameObject bannerToastRoot;
@@ -48,7 +49,7 @@ namespace TinySwordsARPG.UI
 
         public void BindReferences(
             GameObject title, Text prompt, GameObject pause, GameObject settings, GameObject end,
-            Text endTitle, Text endStats, GameObject toastRoot, Text toastText,
+            Text endTitle, Text endStats, Button continueBtn, GameObject toastRoot, Text toastText,
             Image flashOverlay, Image fadeOverlay,
             Slider musicSld, Slider sfxSld, Text musicTxt, Text sfxTxt,
             Button startBtn, Button titleSetBtn, Button resumeBtn, Button pauseSetBtn,
@@ -62,6 +63,7 @@ namespace TinySwordsARPG.UI
             endPanel = end;
             endBannerTitle = endTitle;
             endStatsText = endStats;
+            endContinueBtn = continueBtn;
             bannerToastRoot = toastRoot;
             bannerToastText = toastText;
             screenFlashOverlay = flashOverlay;
@@ -90,6 +92,7 @@ namespace TinySwordsARPG.UI
             if (pauseRestartButton != null) pauseRestartButton.onClick.AddListener(() => GameManager.Instance?.RestartRun());
             if (pauseTitleButton != null) pauseTitleButton.onClick.AddListener(() => GameManager.Instance?.ReturnToTitle());
             if (settingsBackButton != null) settingsBackButton.onClick.AddListener(CloseSettings);
+            if (endContinueBtn != null) endContinueBtn.onClick.AddListener(() => GameManager.Instance?.ContinueFreeRoam());
             if (endRestartButton != null) endRestartButton.onClick.AddListener(() => GameManager.Instance?.RestartRun());
             if (endTitleButton != null) endTitleButton.onClick.AddListener(() => GameManager.Instance?.ReturnToTitle());
 
@@ -125,12 +128,12 @@ namespace TinySwordsARPG.UI
                 HandleStateChanged(GameManager.Instance.State);
             }
 
-            if (WaveSpawner.Instance != null)
+            if (OpenWorldDirector.Instance != null)
             {
-                WaveSpawner.Instance.OnWaveStarted += HandleWaveStarted;
+                OpenWorldDirector.Instance.OnZoneChanged += HandleZoneChanged;
+                OpenWorldDirector.Instance.OnMilestoneBanner += HandleWorldMilestone;
             }
 
-            // Initial fade in from dark palette tint
             if (transitionFadeOverlay != null)
             {
                 StartCoroutine(FadeOverlayRoutine(1f, 0f, 0.35f));
@@ -144,9 +147,10 @@ namespace TinySwordsARPG.UI
                 GameManager.Instance.OnStateChanged -= HandleStateChanged;
                 GameManager.Instance.OnLevelUp -= HandleLevelUp;
             }
-            if (WaveSpawner.Instance != null)
+            if (OpenWorldDirector.Instance != null)
             {
-                WaveSpawner.Instance.OnWaveStarted -= HandleWaveStarted;
+                OpenWorldDirector.Instance.OnZoneChanged -= HandleZoneChanged;
+                OpenWorldDirector.Instance.OnMilestoneBanner -= HandleWorldMilestone;
             }
         }
 
@@ -238,8 +242,13 @@ namespace TinySwordsARPG.UI
         {
             if (endBannerTitle != null)
             {
-                endBannerTitle.text = won ? "VICTORY! ISLAND DEFENDED" : "DEFEATED IN BATTLE";
+                endBannerTitle.text = won ? "ARCHIPELAGO LIBERATED!" : "FALLEN IN BATTLE";
                 endBannerTitle.color = won ? new Color(1f, 0.88f, 0.35f) : new Color(1f, 0.42f, 0.38f);
+            }
+
+            if (endContinueBtn != null)
+            {
+                endContinueBtn.gameObject.SetActive(won);
             }
 
             if (endStatsText != null && GameManager.Instance != null)
@@ -247,13 +256,14 @@ namespace TinySwordsARPG.UI
                 var gm = GameManager.Instance;
                 int mins = Mathf.FloorToInt(gm.RunElapsedTime / 60f);
                 int secs = Mathf.FloorToInt(gm.RunElapsedTime % 60f);
-                int wave = WaveSpawner.Instance != null ? WaveSpawner.Instance.CurrentWave : 1;
+                int cleared = OpenWorldDirector.Instance != null ? OpenWorldDirector.Instance.ClearedObjectives : 0;
+                int total = OpenWorldDirector.Instance != null ? OpenWorldDirector.Instance.TotalObjectives : 4;
                 endStatsText.text =
                     $"FINAL SCORE:  {gm.Score}\n" +
-                    $"GOLD COLLECTED:  {gm.Gold}\n" +
+                    $"GOLD TREASURY:  {gm.Gold} G\n" +
                     $"ENEMIES SLAIN:  {gm.Kills}\n" +
                     $"HERO LEVEL:  LV.{gm.Level}\n" +
-                    $"WAVE REACHED:  {wave} / 3   ·   TIME {mins:00}:{secs:00}";
+                    $"STRONGHOLDS:  {cleared} / {total}   ·   TIME {mins:00}:{secs:00}";
             }
 
             if (endPanel != null)
@@ -267,9 +277,15 @@ namespace TinySwordsARPG.UI
             }
         }
 
-        private void HandleWaveStarted(int wave, int total, string title)
+        private void HandleZoneChanged(WorldZoneInfo zone)
         {
-            ShowMilestoneToast(title, new Color(0.95f, 0.92f, 0.78f), new Color(1f, 0.85f, 0.35f, 0.18f));
+            if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || zone == null) return;
+            ShowMilestoneToast($"{zone.displayName.ToUpper()}  ·  {zone.subtitle.ToUpper()}", zone.themeColor, new Color(zone.themeColor.r, zone.themeColor.g, zone.themeColor.b, 0.12f));
+        }
+
+        private void HandleWorldMilestone(string banner)
+        {
+            ShowMilestoneToast(banner, new Color(1f, 0.92f, 0.38f), new Color(1f, 0.88f, 0.32f, 0.28f));
         }
 
         private void HandleLevelUp(int newLevel)
@@ -297,7 +313,7 @@ namespace TinySwordsARPG.UI
                 bannerToastText.color = textColor;
                 RectTransform rt = bannerToastRoot.GetComponent<RectTransform>();
 
-                yield return Ease.Tween(0.32f, t =>
+                yield return Ease.Tween(0.30f, t =>
                 {
                     if (rt != null) rt.localScale = Vector3.one * t;
                 }, Ease.OutBack, true);

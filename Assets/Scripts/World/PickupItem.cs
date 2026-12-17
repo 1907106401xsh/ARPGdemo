@@ -2,6 +2,7 @@ using UnityEngine;
 using TinySwordsARPG.Audio;
 using TinySwordsARPG.Combat;
 using TinySwordsARPG.Core;
+using TinySwordsARPG.Inventory;
 using TinySwordsARPG.Player;
 
 namespace TinySwordsARPG.World
@@ -9,16 +10,18 @@ namespace TinySwordsARPG.World
     public enum PickupType
     {
         Gold,
-        Meat
+        Meat,
+        BagItem
     }
 
     [RequireComponent(typeof(Collider2D))]
     public class PickupItem : MonoBehaviour
     {
         [SerializeField] private PickupType pickupType = PickupType.Gold;
-        [SerializeField] private int value = 1;
-        [SerializeField] private float magnetRange = 2.8f;
-        [SerializeField] private float magnetSpeed = 7.5f;
+        [SerializeField] private int value = 5;
+        [SerializeField] private ItemData bagItemData;
+        [SerializeField] private float magnetRange = 2.9f;
+        [SerializeField] private float magnetSpeed = 7.8f;
         [SerializeField] private float bobHeight = 0.12f;
         [SerializeField] private float bobSpeed = 3.8f;
         [SerializeField] private GameObject pickupFxPrefab;
@@ -33,11 +36,12 @@ namespace TinySwordsARPG.World
             _spawnTime = Time.time + Random.value * 3f;
         }
 
-        public void Configure(PickupType type, int amount, GameObject fxPrefab = null)
+        public void Configure(PickupType type, int amount, GameObject fxPrefab = null, ItemData item = null)
         {
             pickupType = type;
             value = amount;
             pickupFxPrefab = fxPrefab;
+            bagItemData = item;
         }
 
         private void Update()
@@ -85,10 +89,28 @@ namespace TinySwordsARPG.World
                 AudioManager.Instance?.PlayPickupGold();
                 FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+{value} GOLD", new Color(1f, 0.88f, 0.28f), 0.9f);
             }
-            else
+            else if (pickupType == PickupType.Meat)
             {
-                player.Health.Heal(value);
+                if (player.Health.CurrentHp < player.Health.MaxHp)
+                {
+                    player.Health.Heal(value);
+                }
+                else if (bagItemData != null && InventorySystem.Instance != null)
+                {
+                    InventorySystem.Instance.AddItem(bagItemData, 1);
+                    FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+1 {bagItemData.displayName}", new Color(0.72f, 1f, 0.65f), 0.9f);
+                }
+                else
+                {
+                    player.Health.Heal(value);
+                }
                 AudioManager.Instance?.PlayPickupMeat();
+            }
+            else if (pickupType == PickupType.BagItem && bagItemData != null)
+            {
+                InventorySystem.Instance?.AddItem(bagItemData, value);
+                AudioManager.Instance?.PlayPickupGold();
+                FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.45f, 0f), $"+{value} {bagItemData.displayName}", new Color(0.95f, 0.92f, 0.45f), 0.95f);
             }
 
             if (pickupFxPrefab != null)

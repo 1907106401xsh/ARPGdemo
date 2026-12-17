@@ -8,17 +8,15 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEditor.U2D.Sprites;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
-using UnityEngine.UI;
 using TinySwordsARPG.Audio;
 using TinySwordsARPG.Combat;
 using TinySwordsARPG.Core;
 using TinySwordsARPG.Enemies;
+using TinySwordsARPG.Inventory;
 using TinySwordsARPG.Player;
-using TinySwordsARPG.UI;
 using TinySwordsARPG.World;
 
 namespace TinySwordsARPG.EditorTools
@@ -33,7 +31,7 @@ namespace TinySwordsARPG.EditorTools
         public static void BuildAllFromMenu()
         {
             BuildAllInternal();
-            Debug.Log("[TinySwordsBuilder] Entire ARPG Demo rebuilt successfully!");
+            Debug.Log("[TinySwordsBuilder] Entire Open-World ARPG Demo rebuilt successfully!");
         }
 
         public static void BuildAllFromBatch()
@@ -88,28 +86,29 @@ namespace TinySwordsARPG.EditorTools
             ConfigureProjectSettings();
             EnsureSortingLayers();
 
-            // 1. Compile 9-slice UI sprites & synthesize WAV audio
+            // 1. Compile 9-slice UI panels/ribbons/swords & synthesize WAV audio
             CompileUiSprites();
             TinySwordsAudioSynth.GenerateAllAudioAssets();
 
-            // 2. Slice & configure all Tiny Swords sprite sheets (Point, PPU=64, No MipMaps, Uncompressed)
+            // 2. Slice & configure all Tiny Swords sprite sheets (all 5 biomes, 5 factions, deco, UI)
             SliceAllTinySwordsAssets();
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
 
-            // 3. Create Tiles from Tilemap_color1 & Water
-            var tiles = CreateTileAssets();
+            // 3. Create 5 Biome Tile Sets
+            var biomes = CreateAllBiomeTiles();
 
             // 4. Create Animations & AnimatorControllers
             var anims = CreateAllAnimations();
 
-            // 5. Create ScriptableObject configs
+            // 5. Create 12 Items + Player & Enemy ScriptableObject Configs
+            var items = CreateAllItemAssets();
             var configs = CreateScriptableObjectConfigs();
 
             // 6. Create Prefabs
-            var prefabs = CreateAllPrefabs(anims, configs);
+            var prefabs = CreateAllPrefabs(anims, configs, items);
 
-            // 7. Construct MainGame.unity scene
-            BuildMainGameScene(tiles, anims, prefabs);
+            // 7. Construct 5-Biome Open-World MainGame.unity scene
+            BuildOpenWorldScene(biomes, anims, items, prefabs);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -122,6 +121,7 @@ namespace TinySwordsARPG.EditorTools
                 CompiledUiRoot,
                 "Assets/Animations/Player",
                 "Assets/Animations/Enemies",
+                "Assets/Animations/NPCs",
                 "Assets/Animations/FX",
                 "Assets/Animations/Environment",
                 "Assets/Audio/SFX",
@@ -134,6 +134,7 @@ namespace TinySwordsARPG.EditorTools
                 "Assets/Prefabs/Environment",
                 "Assets/Scenes",
                 "Assets/ScriptableObjects/Config",
+                "Assets/ScriptableObjects/Items",
                 "Assets/Tilemaps"
             };
 
@@ -149,7 +150,7 @@ namespace TinySwordsARPG.EditorTools
             QualitySettings.antiAliasing = 0;
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
             Time.fixedDeltaTime = 1f / 60f;
-            PlayerSettings.productName = "Tiny Swords Bastion Blade";
+            PlayerSettings.productName = "Tiny Swords Archipelago";
             PlayerSettings.companyName = "ARPG Demo";
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
@@ -186,40 +187,30 @@ namespace TinySwordsARPG.EditorTools
         }
 
         // =====================================================================
-        // 1. UI 9-SLICE COMPILER
+        // 1. UI 9-SLICE COMPILER (WOOD TABLE, RIBBONS, SWORDS, PAPERS, BUTTONS)
         // =====================================================================
         private static void CompileUiSprites()
         {
-            Stitch3x3SpacedSheet(
-                $"{ArtRoot}/UI Elements/UI Elements/Papers/RegularPaper.png",
-                $"{CompiledUiRoot}/UI_PaperPanel.png",
-                new Vector4(48, 48, 48, 48));
+            Stitch3x3SpacedSheet($"{ArtRoot}/UI Elements/UI Elements/Papers/RegularPaper.png", $"{CompiledUiRoot}/UI_PaperPanel.png");
+            Stitch3x3SpacedSheet($"{ArtRoot}/UI Elements/UI Elements/Papers/SpecialPaper.png", $"{CompiledUiRoot}/UI_SpecialPanel.png");
+            Stitch3x3SpacedSheet($"{ArtRoot}/UI Elements/UI Elements/Buttons/BigBlueButton_Regular.png", $"{CompiledUiRoot}/UI_BlueButton.png");
+            Stitch3x3SpacedSheet($"{ArtRoot}/UI Elements/UI Elements/Buttons/BigRedButton_Regular.png", $"{CompiledUiRoot}/UI_RedButton.png");
+            Stitch3x1SpacedBar($"{ArtRoot}/UI Elements/UI Elements/Bars/BigBar_Base.png", $"{CompiledUiRoot}/UI_BarFrame.png");
 
-            Stitch3x3SpacedSheet(
-                $"{ArtRoot}/UI Elements/UI Elements/Papers/SpecialPaper.png",
-                $"{CompiledUiRoot}/UI_SpecialPanel.png",
-                new Vector4(48, 48, 48, 48));
+            // Stitch WoodTable (448x448 -> compact 232x252 with iron corners!)
+            StitchWoodTable($"{ArtRoot}/UI Elements/UI Elements/Wood Table/WoodTable.png", $"{CompiledUiRoot}/UI_WoodTable.png");
 
-            Stitch3x3SpacedSheet(
-                $"{ArtRoot}/UI Elements/UI Elements/Buttons/BigBlueButton_Regular.png",
-                $"{CompiledUiRoot}/UI_BlueButton.png",
-                new Vector4(48, 48, 48, 48));
+            // Stitch Colored Ribbons from BigRibbons.png (448x640: row0=Blue, row1=Red, row2=Yellow, row3=Purple)
+            StitchRibbonRow($"{ArtRoot}/UI Elements/UI Elements/Ribbons/BigRibbons.png", 0, $"{CompiledUiRoot}/UI_RibbonBlue.png");
+            StitchRibbonRow($"{ArtRoot}/UI Elements/UI Elements/Ribbons/BigRibbons.png", 1, $"{CompiledUiRoot}/UI_RibbonRed.png");
+            StitchRibbonRow($"{ArtRoot}/UI Elements/UI Elements/Ribbons/BigRibbons.png", 2, $"{CompiledUiRoot}/UI_RibbonYellow.png");
+            StitchRibbonRow($"{ArtRoot}/UI Elements/UI Elements/Ribbons/BigRibbons.png", 3, $"{CompiledUiRoot}/UI_RibbonPurple.png");
 
-            Stitch3x3SpacedSheet(
-                $"{ArtRoot}/UI Elements/UI Elements/Buttons/BigRedButton_Regular.png",
-                $"{CompiledUiRoot}/UI_RedButton.png",
-                new Vector4(48, 48, 48, 48));
+            // Stitch Collectible Swords from Swords.png (row2=Yellow/Gold Royal Blade, row3=Purple Mystic Blade)
+            StitchSwordRow($"{ArtRoot}/UI Elements/UI Elements/Swords/Swords.png", 2, $"{CompiledUiRoot}/UI_SwordGold.png");
+            StitchSwordRow($"{ArtRoot}/UI Elements/UI Elements/Swords/Swords.png", 3, $"{CompiledUiRoot}/UI_SwordPurple.png");
 
-            Stitch3x1SpacedBar(
-                $"{ArtRoot}/UI Elements/UI Elements/Bars/BigBar_Base.png",
-                $"{CompiledUiRoot}/UI_BarFrame.png",
-                new Vector4(44, 16, 44, 16));
-
-            CreateTintedFillStrip(
-                $"{ArtRoot}/UI Elements/UI Elements/Bars/BigBar_Fill.png",
-                $"{CompiledUiRoot}/UI_BarFill_Red.png",
-                Color.white);
-
+            CreateTintedFillStrip($"{ArtRoot}/UI Elements/UI Elements/Bars/BigBar_Fill.png", $"{CompiledUiRoot}/UI_BarFill_Red.png", Color.white);
             CreateSolidBarTexture($"{CompiledUiRoot}/UI_BarFill_Gold.png", new Color(0.98f, 0.78f, 0.22f, 1f), new Color(1f, 0.92f, 0.55f, 1f), new Color(0.75f, 0.50f, 0.10f, 1f));
             CreateSolidBarTexture($"{CompiledUiRoot}/UI_BarFill_Boss.png", new Color(0.72f, 0.14f, 0.35f, 1f), new Color(0.95f, 0.32f, 0.45f, 1f), new Color(0.45f, 0.06f, 0.20f, 1f));
             CreateSolidBarTexture($"{CompiledUiRoot}/UI_SolidWhite.png", Color.white, Color.white, Color.white);
@@ -228,6 +219,13 @@ namespace TinySwordsARPG.EditorTools
 
             ConfigureSingleSprite($"{CompiledUiRoot}/UI_PaperPanel.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(48, 48, 48, 48));
             ConfigureSingleSprite($"{CompiledUiRoot}/UI_SpecialPanel.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(48, 48, 48, 48));
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_WoodTable.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(84, 103, 84, 85));
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_RibbonBlue.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(98, 16, 97, 16));
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_RibbonRed.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(98, 16, 97, 16));
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_RibbonYellow.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(98, 16, 97, 16));
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_RibbonPurple.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(98, 16, 97, 16));
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_SwordGold.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
+            ConfigureSingleSprite($"{CompiledUiRoot}/UI_SwordPurple.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
             ConfigureSingleSprite($"{CompiledUiRoot}/UI_BlueButton.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(48, 48, 48, 48));
             ConfigureSingleSprite($"{CompiledUiRoot}/UI_RedButton.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(48, 48, 48, 48));
             ConfigureSingleSprite($"{CompiledUiRoot}/UI_BarFrame.png", PPU, new Vector2(0.5f, 0.5f), new Vector4(44, 16, 44, 16));
@@ -237,46 +235,106 @@ namespace TinySwordsARPG.EditorTools
             ConfigureSingleSprite($"{CompiledUiRoot}/UI_SolidWhite.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
         }
 
-        private static void Stitch3x3SpacedSheet(string srcAssetPath, string dstAssetPath, Vector4 border)
+        private static void StitchWoodTable(string srcPath, string dstPath)
+        {
+            string full = Path.GetFullPath(srcPath);
+            if (!File.Exists(full)) return;
+            Texture2D src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            src.LoadImage(File.ReadAllBytes(full));
+
+            // Probed exact spans on 448x448:
+            // X: Left [44..127] (84px), Mid [192..255] (64px), Right [320..403] (84px) => 232px
+            // Y (Unity bottom-up): Bottom [25..127] (103px), Mid [192..255] (64px), Top [320..404] (85px) => 252px
+            int[] srcX = { 44, 192, 320 };
+            int[] wX = { 84, 64, 84 };
+            int[] dstX = { 0, 84, 148 };
+
+            int[] srcY = { 25, 192, 320 };
+            int[] hY = { 103, 64, 85 };
+            int[] dstY = { 0, 103, 167 };
+
+            Texture2D dst = new Texture2D(232, 252, TextureFormat.RGBA32, false);
+            for (int ry = 0; ry < 3; ry++)
+            {
+                for (int rx = 0; rx < 3; rx++)
+                {
+                    Color[] block = src.GetPixels(srcX[rx], srcY[ry], wX[rx], hY[ry]);
+                    dst.SetPixels(dstX[rx], dstY[ry], wX[rx], hY[ry], block);
+                }
+            }
+            dst.Apply();
+            File.WriteAllBytes(Path.GetFullPath(dstPath), dst.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(src);
+            UnityEngine.Object.DestroyImmediate(dst);
+        }
+
+        private static void StitchRibbonRow(string srcPath, int rowFromTop, string dstPath)
+        {
+            string full = Path.GetFullPath(srcPath);
+            if (!File.Exists(full)) return;
+            Texture2D src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            src.LoadImage(File.ReadAllBytes(full));
+
+            // Each row is 128px tall (top-down row 0..4); Unity yBottom = 640 - (row+1)*128 + 6 (104px tall)
+            int yBottom = 640 - (rowFromTop + 1) * 128 + 5;
+            int h = 104;
+            Texture2D dst = new Texture2D(259, h, TextureFormat.RGBA32, false);
+            dst.SetPixels(0, 0, 98, h, src.GetPixels(30, yBottom, 98, h));
+            dst.SetPixels(98, 0, 64, h, src.GetPixels(192, yBottom, 64, h));
+            dst.SetPixels(162, 0, 97, h, src.GetPixels(320, yBottom, 97, h));
+            dst.Apply();
+            File.WriteAllBytes(Path.GetFullPath(dstPath), dst.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(src);
+            UnityEngine.Object.DestroyImmediate(dst);
+        }
+
+        private static void StitchSwordRow(string srcPath, int rowFromTop, string dstPath)
+        {
+            string full = Path.GetFullPath(srcPath);
+            if (!File.Exists(full)) return;
+            Texture2D src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            src.LoadImage(File.ReadAllBytes(full));
+
+            int yBottom = 640 - (rowFromTop + 1) * 128;
+            Texture2D dst = new Texture2D(261, 128, TextureFormat.RGBA32, false);
+            dst.SetPixels(0, 0, 105, 128, src.GetPixels(23, yBottom, 105, 128));
+            dst.SetPixels(105, 0, 64, 128, src.GetPixels(192, yBottom, 64, 128));
+            dst.SetPixels(169, 0, 92, 128, src.GetPixels(320, yBottom, 92, 128));
+            dst.Apply();
+            File.WriteAllBytes(Path.GetFullPath(dstPath), dst.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(src);
+            UnityEngine.Object.DestroyImmediate(dst);
+        }
+
+        private static void Stitch3x3SpacedSheet(string srcAssetPath, string dstAssetPath)
         {
             string srcFull = Path.GetFullPath(srcAssetPath);
             if (!File.Exists(srcFull)) return;
-
             Texture2D src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             src.LoadImage(File.ReadAllBytes(srcFull));
 
-            // Source is 320x320: 64px tiles at offsets 0, 128, 256 on both axes
             Texture2D dst = new Texture2D(192, 192, TextureFormat.RGBA32, false);
             int[] offsets = { 0, 128, 256 };
             for (int ty = 0; ty < 3; ty++)
-            {
                 for (int tx = 0; tx < 3; tx++)
-                {
-                    Color[] block = src.GetPixels(offsets[tx], offsets[ty], 64, 64);
-                    dst.SetPixels(tx * 64, ty * 64, 64, 64, block);
-                }
-            }
+                    dst.SetPixels(tx * 64, ty * 64, 64, 64, src.GetPixels(offsets[tx], offsets[ty], 64, 64));
             dst.Apply();
             File.WriteAllBytes(Path.GetFullPath(dstAssetPath), dst.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(src);
             UnityEngine.Object.DestroyImmediate(dst);
         }
 
-        private static void Stitch3x1SpacedBar(string srcAssetPath, string dstAssetPath, Vector4 border)
+        private static void Stitch3x1SpacedBar(string srcAssetPath, string dstAssetPath)
         {
             string srcFull = Path.GetFullPath(srcAssetPath);
             if (!File.Exists(srcFull)) return;
-
             Texture2D src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             src.LoadImage(File.ReadAllBytes(srcFull));
 
             Texture2D dst = new Texture2D(192, 64, TextureFormat.RGBA32, false);
             int[] offsets = { 0, 128, 256 };
             for (int tx = 0; tx < 3; tx++)
-            {
-                Color[] block = src.GetPixels(offsets[tx], 0, 64, 64);
-                dst.SetPixels(tx * 64, 0, 64, 64, block);
-            }
+                dst.SetPixels(tx * 64, 0, 64, 64, src.GetPixels(offsets[tx], 0, 64, 64));
             dst.Apply();
             File.WriteAllBytes(Path.GetFullPath(dstAssetPath), dst.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(src);
@@ -287,24 +345,13 @@ namespace TinySwordsARPG.EditorTools
         {
             string srcFull = Path.GetFullPath(srcAssetPath);
             if (!File.Exists(srcFull)) return;
-
             Texture2D src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             src.LoadImage(File.ReadAllBytes(srcFull));
 
-            // Find vertical opaque bounds of BigBar_Fill.png
-            int minY = src.height;
-            int maxY = 0;
+            int minY = src.height, maxY = 0;
             for (int y = 0; y < src.height; y++)
-            {
                 for (int x = 0; x < src.width; x++)
-                {
-                    if (src.GetPixel(x, y).a > 0.1f)
-                    {
-                        if (y < minY) minY = y;
-                        if (y > maxY) maxY = y;
-                    }
-                }
-            }
+                    if (src.GetPixel(x, y).a > 0.1f) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
 
             int h = Mathf.Max(4, maxY - minY + 1);
             Texture2D dst = new Texture2D(src.width, h, TextureFormat.RGBA32, false);
@@ -312,7 +359,6 @@ namespace TinySwordsARPG.EditorTools
             for (int i = 0; i < pixels.Length; i++) pixels[i] *= tint;
             dst.SetPixels(pixels);
             dst.Apply();
-
             File.WriteAllBytes(Path.GetFullPath(dstAssetPath), dst.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(src);
             UnityEngine.Object.DestroyImmediate(dst);
@@ -332,40 +378,43 @@ namespace TinySwordsARPG.EditorTools
         }
 
         // =====================================================================
-        // 2. SPRITE SLICING VIA ISpriteEditorDataProvider
+        // 2. SPRITE SLICING (ALL 5 FACTIONS, ALL 5 BIOMES, TOOLS, ICONS, DECO)
         // =====================================================================
         private static void SliceAllTinySwordsAssets()
         {
-            // Player: Blue Warrior (192x192 frames, feet pivot 0.5, 0.36)
             Vector2 unitPivot = new Vector2(0.5f, 0.36f);
+            Vector2 lancerPivot = new Vector2(0.5f, 0.40f);
+
+            // Blue Player & Friendly NPCs
             SliceGridSheet($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Idle.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Run.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Attack1.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Attack2.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Guard.png", 192, 192, unitPivot);
+            SliceGridSheet($"{ArtRoot}/Units/Blue Units/Pawn/Pawn_Idle Gold.png", 192, 192, unitPivot);
+            SliceGridSheet($"{ArtRoot}/Units/Blue Units/Monk/Idle.png", 192, 192, unitPivot);
 
-            // Enemy 1: Red Warrior
-            SliceGridSheet($"{ArtRoot}/Units/Red Units/Warrior/Warrior_Idle.png", 192, 192, unitPivot);
-            SliceGridSheet($"{ArtRoot}/Units/Red Units/Warrior/Warrior_Run.png", 192, 192, unitPivot);
-            SliceGridSheet($"{ArtRoot}/Units/Red Units/Warrior/Warrior_Attack1.png", 192, 192, unitPivot);
-
-            // Enemy 2: Red Archer
-            SliceGridSheet($"{ArtRoot}/Units/Red Units/Archer/Archer_Idle.png", 192, 192, unitPivot);
-            SliceGridSheet($"{ArtRoot}/Units/Red Units/Archer/Archer_Run.png", 192, 192, unitPivot);
-            SliceGridSheet($"{ArtRoot}/Units/Red Units/Archer/Archer_Shoot.png", 192, 192, unitPivot);
+            // Hostile Factions: Yellow, Red, Purple, Black
+            string[] factions = { "Yellow Units", "Red Units", "Purple Units", "Black Units" };
+            foreach (string fac in factions)
+            {
+                SliceGridSheet($"{ArtRoot}/Units/{fac}/Warrior/Warrior_Idle.png", 192, 192, unitPivot);
+                SliceGridSheet($"{ArtRoot}/Units/{fac}/Warrior/Warrior_Run.png", 192, 192, unitPivot);
+                SliceGridSheet($"{ArtRoot}/Units/{fac}/Warrior/Warrior_Attack1.png", 192, 192, unitPivot);
+                SliceGridSheet($"{ArtRoot}/Units/{fac}/Archer/Archer_Idle.png", 192, 192, unitPivot);
+                SliceGridSheet($"{ArtRoot}/Units/{fac}/Archer/Archer_Run.png", 192, 192, unitPivot);
+                SliceGridSheet($"{ArtRoot}/Units/{fac}/Archer/Archer_Shoot.png", 192, 192, unitPivot);
+            }
             ConfigureSingleSprite($"{ArtRoot}/Units/Red Units/Archer/Arrow.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
 
-            // Enemy 3: Black Lancer Boss (320x320 frames)
-            Vector2 lancerPivot = new Vector2(0.5f, 0.40f);
-            SliceGridSheet($"{ArtRoot}/Units/Black Units/Lancer/Lancer_Idle.png", 320, 320, lancerPivot);
-            SliceGridSheet($"{ArtRoot}/Units/Black Units/Lancer/Lancer_Run.png", 320, 320, lancerPivot);
-            SliceGridSheet($"{ArtRoot}/Units/Black Units/Lancer/Lancer_Right_Attack.png", 320, 320, lancerPivot);
-
-            // Enemy 4: Purple Monk Support
+            // Purple Monk & Black Lancer Boss
             SliceGridSheet($"{ArtRoot}/Units/Purple Units/Monk/Idle.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Purple Units/Monk/Run.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Purple Units/Monk/Heal.png", 192, 192, unitPivot);
             SliceGridSheet($"{ArtRoot}/Units/Purple Units/Monk/Heal_Effect.png", 192, 192, new Vector2(0.5f, 0.4f));
+            SliceGridSheet($"{ArtRoot}/Units/Black Units/Lancer/Lancer_Idle.png", 320, 320, lancerPivot);
+            SliceGridSheet($"{ArtRoot}/Units/Black Units/Lancer/Lancer_Run.png", 320, 320, lancerPivot);
+            SliceGridSheet($"{ArtRoot}/Units/Black Units/Lancer/Lancer_Right_Attack.png", 320, 320, lancerPivot);
 
             // Particle FX
             SliceGridSheet($"{ArtRoot}/Particle FX/Dust_01.png", 64, 64, new Vector2(0.5f, 0.5f));
@@ -373,52 +422,60 @@ namespace TinySwordsARPG.EditorTools
             SliceGridSheet($"{ArtRoot}/Particle FX/Explosion_01.png", 192, 192, new Vector2(0.5f, 0.5f));
             SliceGridSheet($"{ArtRoot}/Particle FX/Explosion_02.png", 192, 192, new Vector2(0.5f, 0.5f));
             SliceGridSheet($"{ArtRoot}/Particle FX/Fire_01.png", 64, 64, new Vector2(0.5f, 0.25f));
+            SliceGridSheet($"{ArtRoot}/Particle FX/Fire_02.png", 64, 64, new Vector2(0.5f, 0.25f));
+            SliceGridSheet($"{ArtRoot}/Particle FX/Fire_03.png", 64, 64, new Vector2(0.5f, 0.25f));
 
-            // Terrain Tileset & Foam
-            SliceGridSheet($"{ArtRoot}/Terrain/Tileset/Tilemap_color1.png", 64, 64, new Vector2(0.5f, 0.5f));
+            // All 5 Terrain Biome Tilemaps + Water + Foam
+            for (int c = 1; c <= 5; c++)
+            {
+                SliceGridSheet($"{ArtRoot}/Terrain/Tileset/Tilemap_color{c}.png", 64, 64, new Vector2(0.5f, 0.5f));
+            }
             ConfigureSingleSprite($"{ArtRoot}/Terrain/Tileset/Water Background color.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
             SliceGridSheet($"{ArtRoot}/Terrain/Tileset/Water Foam.png", 192, 192, new Vector2(0.5f, 0.5f));
 
-            // Environment Animated Props & Static Props
+            // Trees, Stumps, Bushes, Sheep, Water Rocks, Rubber Duck
             SliceGridSheet($"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree1.png", 192, 256, new Vector2(0.5f, 0.14f));
             SliceGridSheet($"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree2.png", 192, 256, new Vector2(0.5f, 0.14f));
             SliceGridSheet($"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree3.png", 192, 192, new Vector2(0.5f, 0.18f));
             SliceGridSheet($"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree4.png", 192, 192, new Vector2(0.5f, 0.18f));
-            SliceGridSheet($"{ArtRoot}/Terrain/Decorations/Bushes/Bushe1.png", 128, 128, new Vector2(0.5f, 0.28f));
-            SliceGridSheet($"{ArtRoot}/Terrain/Decorations/Bushes/Bushe2.png", 128, 128, new Vector2(0.5f, 0.28f));
+            for (int s = 1; s <= 4; s++)
+            {
+                ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Wood/Trees/Stump {s}.png", PPU, new Vector2(0.5f, 0.18f), Vector4.zero);
+                SliceGridSheet($"{ArtRoot}/Terrain/Decorations/Bushes/Bushe{s}.png", 128, 128, new Vector2(0.5f, 0.28f));
+                ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Rocks/Rock{s}.png", PPU, new Vector2(0.5f, 0.35f), Vector4.zero);
+                SliceGridSheet($"{ArtRoot}/Terrain/Decorations/Rocks in the Water/Water Rocks_0{s}.png", 64, 64, new Vector2(0.5f, 0.5f));
+                ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Tools/Tool_0{s}.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
+            }
             SliceGridSheet($"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", 128, 128, new Vector2(0.5f, 0.35f));
+            SliceGridSheet($"{ArtRoot}/Terrain/Decorations/Rubber Duck/Rubber duck.png", 32, 32, new Vector2(0.5f, 0.4f));
 
-            // Buildings (base pivot for Y-sorting)
+            // Buildings across all 5 faction colors
             Vector2 bldgPivot = new Vector2(0.5f, 0.14f);
-            ConfigureSingleSprite($"{ArtRoot}/Buildings/Blue Buildings/Castle.png", PPU, bldgPivot, Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Buildings/Blue Buildings/Tower.png", PPU, bldgPivot, Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Buildings/Blue Buildings/House1.png", PPU, bldgPivot, Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Buildings/Blue Buildings/House2.png", PPU, bldgPivot, Vector4.zero);
+            string[] bldgColors = { "Blue Buildings", "Yellow Buildings", "Red Buildings", "Purple Buildings", "Black Buildings" };
+            string[] bldgTypes = { "Castle.png", "Tower.png", "House1.png", "House2.png", "Barracks.png", "Archery.png", "Monastery.png" };
+            foreach (string col in bldgColors)
+                foreach (string bt in bldgTypes)
+                    ConfigureSingleSprite($"{ArtRoot}/Buildings/{col}/{bt}", PPU, bldgPivot, Vector4.zero);
 
-            // Pickups, Rocks, Gold Stones, Clouds, UI Avatars & Icons
+            // Pickups, Gold Stones, Clouds, UI Icons & Slots
             ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png", PPU, new Vector2(0.5f, 0.4f), Vector4.zero);
             ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Meat/Meat Resource/Meat Resource.png", PPU, new Vector2(0.5f, 0.4f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Gold/Gold Stones/Gold Stone 1.png", PPU, new Vector2(0.5f, 0.28f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Gold/Gold Stones/Gold Stone 3.png", PPU, new Vector2(0.5f, 0.28f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Rocks/Rock1.png", PPU, new Vector2(0.5f, 0.35f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Rocks/Rock2.png", PPU, new Vector2(0.5f, 0.35f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Rocks/Rock3.png", PPU, new Vector2(0.5f, 0.35f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_01.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_02.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_03.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
+            ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Wood/Wood Resource/Wood Resource.png", PPU, new Vector2(0.5f, 0.4f), Vector4.zero);
+            for (int g = 1; g <= 6; g++)
+                ConfigureSingleSprite($"{ArtRoot}/Terrain/Resources/Gold/Gold Stones/Gold Stone {g}.png", PPU, new Vector2(0.5f, 0.28f), Vector4.zero);
+            for (int cl = 1; cl <= 6; cl++)
+                ConfigureSingleSprite($"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_0{cl}.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
+            for (int ic = 1; ic <= 12; ic++)
+                ConfigureSingleSprite($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_{ic:00}.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
+
             ConfigureSingleSprite($"{ArtRoot}/UI Elements/UI Elements/Human Avatars/Avatars_01.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_01.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
-            ConfigureSingleSprite($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_02.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
+            ConfigureSingleSprite($"{ArtRoot}/UI Elements/UI Elements/Wood Table/WoodTable_Slots.png", PPU, new Vector2(0.5f, 0.5f), Vector4.zero);
         }
 
         private static void ConfigureSingleSprite(string assetPath, int ppu, Vector2 pivot, Vector4 border)
         {
             TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
-            if (importer == null)
-            {
-                Debug.LogWarning("[TinySwordsBuilder] Missing texture: " + assetPath);
-                return;
-            }
+            if (importer == null) return;
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
@@ -442,11 +499,7 @@ namespace TinySwordsARPG.EditorTools
         private static void SliceGridSheet(string assetPath, int cellW, int cellH, Vector2 pivot)
         {
             TextureImporter importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
-            if (importer == null)
-            {
-                Debug.LogWarning("[TinySwordsBuilder] Missing sheet: " + assetPath);
-                return;
-            }
+            if (importer == null) return;
 
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Multiple;
@@ -462,12 +515,10 @@ namespace TinySwordsARPG.EditorTools
             importer.SetTextureSettings(settings);
             importer.SaveAndReimport();
 
-            // Read true original pixel size from disk
-            int origW = 0, origH = 0;
             Texture2D probe = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             probe.LoadImage(File.ReadAllBytes(Path.GetFullPath(assetPath)));
-            origW = probe.width;
-            origH = probe.height;
+            int origW = probe.width;
+            int origH = probe.height;
             UnityEngine.Object.DestroyImmediate(probe);
 
             int cols = origW / cellW;
@@ -477,11 +528,7 @@ namespace TinySwordsARPG.EditorTools
             var factory = new SpriteDataProviderFactories();
             factory.Init();
             ISpriteEditorDataProvider dataProvider = factory.GetSpriteEditorDataProviderFromObject(importer);
-            if (dataProvider == null)
-            {
-                Debug.LogError("[TinySwordsBuilder] ISpriteEditorDataProvider unavailable for: " + assetPath);
-                return;
-            }
+            if (dataProvider == null) return;
             dataProvider.InitSpriteEditorDataProvider();
 
             string baseName = Path.GetFileNameWithoutExtension(assetPath);
@@ -489,7 +536,6 @@ namespace TinySwordsARPG.EditorTools
             List<SpriteNameFileIdPair> pairs = new List<SpriteNameFileIdPair>();
 
             int index = 0;
-            // Top-to-bottom row ordering (row 0 = top)
             for (int r = 0; r < rows; r++)
             {
                 int yBottom = origH - (r + 1) * cellH;
@@ -512,11 +558,7 @@ namespace TinySwordsARPG.EditorTools
 
             dataProvider.SetSpriteRects(rects.ToArray());
             ISpriteNameFileIdDataProvider nameFileIdProvider = dataProvider.GetDataProvider<ISpriteNameFileIdDataProvider>();
-            if (nameFileIdProvider != null)
-            {
-                nameFileIdProvider.SetNameFileIdPairs(pairs);
-            }
-
+            if (nameFileIdProvider != null) nameFileIdProvider.SetNameFileIdPairs(pairs);
             dataProvider.Apply();
             importer.SaveAndReimport();
         }
@@ -535,60 +577,53 @@ namespace TinySwordsARPG.EditorTools
         }
 
         // =====================================================================
-        // 3. TILE ASSETS
+        // 3. 5 BIOME TILE SETS
         // =====================================================================
-        private struct TilePaletteBundle
+        private struct BiomeTileSet
         {
-            public Tile Water;
-            public Tile GrassTL, GrassT, GrassTR;
-            public Tile GrassL, GrassC, GrassR;
-            public Tile GrassBL, GrassB, GrassBR;
-            public Tile CliffTopL, CliffTopC, CliffTopR;
-            public Tile CliffWallL, CliffWallC, CliffWallR;
+            public Tile TL, T, TR, L, C, R, BL, B, BR;
+            public Tile CliffTopL, CliffTopC, CliffTopR, CliffWallL, CliffWallC, CliffWallR;
         }
 
-        private static TilePaletteBundle CreateTileAssets()
+        private struct AllBiomesBundle
         {
-            Sprite[] sheet = LoadOrderedSprites($"{ArtRoot}/Terrain/Tileset/Tilemap_color1.png");
-            Sprite waterSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Tileset/Water Background color.png");
+            public Tile Water;
+            public BiomeTileSet[] Biomes; // 0..4 => color1..color5
+        }
 
-            // Tilemap_color1 is 9 cols x 6 rows (top-to-bottom index = row * 9 + col)
+        private static AllBiomesBundle CreateAllBiomeTiles()
+        {
+            Sprite waterSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Tileset/Water Background color.png");
             Tile MakeTile(string name, Sprite sp)
             {
                 string path = $"Assets/Tilemaps/{name}.asset";
                 Tile t = AssetDatabase.LoadAssetAtPath<Tile>(path);
-                if (t == null)
-                {
-                    t = ScriptableObject.CreateInstance<Tile>();
-                    AssetDatabase.CreateAsset(t, path);
-                }
+                if (t == null) { t = ScriptableObject.CreateInstance<Tile>(); AssetDatabase.CreateAsset(t, path); }
                 t.sprite = sp;
                 t.color = Color.white;
+                t.colliderType = Tile.ColliderType.Grid;
                 EditorUtility.SetDirty(t);
                 return t;
             }
 
-            Sprite At(int col, int rowFromTop) => sheet[rowFromTop * 9 + col];
-
-            return new TilePaletteBundle
+            BiomeTileSet[] list = new BiomeTileSet[5];
+            for (int i = 0; i < 5; i++)
             {
-                Water = MakeTile("Tile_Water", waterSprite),
-                GrassTL = MakeTile("Tile_Grass_TL", At(0, 0)),
-                GrassT = MakeTile("Tile_Grass_T", At(1, 0)),
-                GrassTR = MakeTile("Tile_Grass_TR", At(2, 0)),
-                GrassL = MakeTile("Tile_Grass_L", At(0, 1)),
-                GrassC = MakeTile("Tile_Grass_C", At(1, 1)),
-                GrassR = MakeTile("Tile_Grass_R", At(2, 1)),
-                GrassBL = MakeTile("Tile_Grass_BL", At(0, 2)),
-                GrassB = MakeTile("Tile_Grass_B", At(1, 2)),
-                GrassBR = MakeTile("Tile_Grass_BR", At(2, 2)),
-                CliffTopL = MakeTile("Tile_CliffTop_L", At(5, 3)),
-                CliffTopC = MakeTile("Tile_CliffTop_C", At(6, 3)),
-                CliffTopR = MakeTile("Tile_CliffTop_R", At(7, 3)),
-                CliffWallL = MakeTile("Tile_CliffWall_L", At(5, 4)),
-                CliffWallC = MakeTile("Tile_CliffWall_C", At(6, 4)),
-                CliffWallR = MakeTile("Tile_CliffWall_R", At(7, 4))
-            };
+                int colorNum = i + 1;
+                Sprite[] sh = LoadOrderedSprites($"{ArtRoot}/Terrain/Tileset/Tilemap_color{colorNum}.png");
+                Sprite At(int col, int row) => sh[row * 9 + col];
+                string p = $"Biome{colorNum}";
+                list[i] = new BiomeTileSet
+                {
+                    TL = MakeTile($"{p}_TL", At(0, 0)), T = MakeTile($"{p}_T", At(1, 0)), TR = MakeTile($"{p}_TR", At(2, 0)),
+                    L  = MakeTile($"{p}_L",  At(0, 1)), C = MakeTile($"{p}_C", At(1, 1)), R  = MakeTile($"{p}_R",  At(2, 1)),
+                    BL = MakeTile($"{p}_BL", At(0, 2)), B = MakeTile($"{p}_B", At(1, 2)), BR = MakeTile($"{p}_BR", At(2, 2)),
+                    CliffTopL = MakeTile($"{p}_CTL", At(5, 3)), CliffTopC = MakeTile($"{p}_CTC", At(6, 3)), CliffTopR = MakeTile($"{p}_CTR", At(7, 3)),
+                    CliffWallL = MakeTile($"{p}_CWL", At(5, 4)), CliffWallC = MakeTile($"{p}_CWC", At(6, 4)), CliffWallR = MakeTile($"{p}_CWR", At(7, 4))
+                };
+            }
+
+            return new AllBiomesBundle { Water = MakeTile("Tile_Water", waterSp), Biomes = list };
         }
 
         // =====================================================================
@@ -597,15 +632,16 @@ namespace TinySwordsARPG.EditorTools
         private struct AnimationBundle
         {
             public AnimatorController PlayerWarrior;
-            public AnimatorController RedWarrior;
-            public AnimatorController RedArcher;
-            public AnimatorController BlackLancer;
-            public AnimatorController PurpleMonk;
-            public AnimatorController Tree1, Tree2, Tree3;
-            public AnimatorController Bush1, Bush2;
-            public AnimatorController WaterFoam;
-            public AnimatorController Fire;
-            public AnimatorController Sheep;
+            public AnimatorController BlueMerchant, BlueHealer;
+            public AnimatorController YellowWarrior, YellowArcher;
+            public AnimatorController RedWarrior, RedArcher;
+            public AnimatorController PurpleWarrior, PurpleArcher, PurpleMonk;
+            public AnimatorController BlackWarrior, BlackLancer;
+            public AnimatorController Tree1, Tree2, Tree3, Tree4;
+            public AnimatorController Bush1, Bush2, Bush3;
+            public AnimatorController WaterFoam, WaterRock1, WaterRock2;
+            public AnimatorController Fire1, Fire2, Fire3;
+            public AnimatorController Sheep, RubberDuck;
         }
 
         private static AnimationBundle CreateAllAnimations()
@@ -613,54 +649,64 @@ namespace TinySwordsARPG.EditorTools
             AnimationBundle b = new AnimationBundle();
 
             // Player Blue Warrior
-            var pIdle = CreateSpriteClip("Assets/Animations/Player/Player_Idle.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Idle.png", 10f, true);
-            var pRun = CreateSpriteClip("Assets/Animations/Player/Player_Run.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Run.png", 12f, true);
-            var pGuard = CreateSpriteClip("Assets/Animations/Player/Player_Guard.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Guard.png", 10f, true);
-            var pAtk1 = CreateSpriteClip("Assets/Animations/Player/Player_Attack1.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Attack1.png", 14f, false);
-            var pAtk2 = CreateSpriteClip("Assets/Animations/Player/Player_Attack2.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Attack2.png", 14f, false);
-            b.PlayerWarrior = CreatePlayerController("Assets/Animations/Player/AC_PlayerWarrior.controller", pIdle, pRun, pGuard, pAtk1, pAtk2);
+            b.PlayerWarrior = CreatePlayerController("Assets/Animations/Player/AC_PlayerWarrior.controller",
+                CreateSpriteClip("Assets/Animations/Player/Player_Idle.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Idle.png", 10f, true),
+                CreateSpriteClip("Assets/Animations/Player/Player_Run.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Run.png", 12f, true),
+                CreateSpriteClip("Assets/Animations/Player/Player_Guard.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Guard.png", 10f, true),
+                CreateSpriteClip("Assets/Animations/Player/Player_Attack1.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Attack1.png", 14f, false),
+                CreateSpriteClip("Assets/Animations/Player/Player_Attack2.anim", $"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Attack2.png", 14f, false));
 
-            // Red Warrior
-            var rwIdle = CreateSpriteClip("Assets/Animations/Enemies/RedWarrior_Idle.anim", $"{ArtRoot}/Units/Red Units/Warrior/Warrior_Idle.png", 9f, true);
-            var rwRun = CreateSpriteClip("Assets/Animations/Enemies/RedWarrior_Run.anim", $"{ArtRoot}/Units/Red Units/Warrior/Warrior_Run.png", 11f, true);
-            var rwAtk = CreateSpriteClip("Assets/Animations/Enemies/RedWarrior_Attack.anim", $"{ArtRoot}/Units/Red Units/Warrior/Warrior_Attack1.png", 12f, false);
-            b.RedWarrior = CreateEnemyController("Assets/Animations/Enemies/AC_RedWarrior.controller", rwIdle, rwRun, rwAtk);
+            // Friendly NPCs
+            b.BlueMerchant = CreateSingleLoopController("Assets/Animations/NPCs/AC_Merchant.controller",
+                CreateSpriteClip("Assets/Animations/NPCs/Merchant_Idle.anim", $"{ArtRoot}/Units/Blue Units/Pawn/Pawn_Idle Gold.png", 8f, true));
+            b.BlueHealer = CreateSingleLoopController("Assets/Animations/NPCs/AC_Healer.controller",
+                CreateSpriteClip("Assets/Animations/NPCs/Healer_Idle.anim", $"{ArtRoot}/Units/Blue Units/Monk/Idle.png", 8f, true));
 
-            // Red Archer
-            var raIdle = CreateSpriteClip("Assets/Animations/Enemies/RedArcher_Idle.anim", $"{ArtRoot}/Units/Red Units/Archer/Archer_Idle.png", 9f, true);
-            var raRun = CreateSpriteClip("Assets/Animations/Enemies/RedArcher_Run.anim", $"{ArtRoot}/Units/Red Units/Archer/Archer_Run.png", 10f, true);
-            var raAtk = CreateSpriteClip("Assets/Animations/Enemies/RedArcher_Shoot.anim", $"{ArtRoot}/Units/Red Units/Archer/Archer_Shoot.png", 13f, false);
-            b.RedArcher = CreateEnemyController("Assets/Animations/Enemies/AC_RedArcher.controller", raIdle, raRun, raAtk);
+            // Faction Enemies
+            AnimatorController MakeWarrior(string tag, string fac) => CreateEnemyController($"Assets/Animations/Enemies/AC_{tag}Warrior.controller",
+                CreateSpriteClip($"Assets/Animations/Enemies/{tag}W_Idle.anim", $"{ArtRoot}/Units/{fac}/Warrior/Warrior_Idle.png", 9f, true),
+                CreateSpriteClip($"Assets/Animations/Enemies/{tag}W_Run.anim", $"{ArtRoot}/Units/{fac}/Warrior/Warrior_Run.png", 11f, true),
+                CreateSpriteClip($"Assets/Animations/Enemies/{tag}W_Atk.anim", $"{ArtRoot}/Units/{fac}/Warrior/Warrior_Attack1.png", 12f, false));
 
-            // Black Lancer Boss
-            var blIdle = CreateSpriteClip("Assets/Animations/Enemies/BlackLancer_Idle.anim", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Idle.png", 10f, true);
-            var blRun = CreateSpriteClip("Assets/Animations/Enemies/BlackLancer_Run.anim", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Run.png", 12f, true);
-            var blAtk = CreateSpriteClip("Assets/Animations/Enemies/BlackLancer_Attack.anim", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Right_Attack.png", 11f, false);
-            b.BlackLancer = CreateEnemyController("Assets/Animations/Enemies/AC_BlackLancer.controller", blIdle, blRun, blAtk);
+            AnimatorController MakeArcher(string tag, string fac) => CreateEnemyController($"Assets/Animations/Enemies/AC_{tag}Archer.controller",
+                CreateSpriteClip($"Assets/Animations/Enemies/{tag}A_Idle.anim", $"{ArtRoot}/Units/{fac}/Archer/Archer_Idle.png", 9f, true),
+                CreateSpriteClip($"Assets/Animations/Enemies/{tag}A_Run.anim", $"{ArtRoot}/Units/{fac}/Archer/Archer_Run.png", 10f, true),
+                CreateSpriteClip($"Assets/Animations/Enemies/{tag}A_Shoot.anim", $"{ArtRoot}/Units/{fac}/Archer/Archer_Shoot.png", 13f, false));
 
-            // Purple Monk
-            var pmIdle = CreateSpriteClip("Assets/Animations/Enemies/PurpleMonk_Idle.anim", $"{ArtRoot}/Units/Purple Units/Monk/Idle.png", 9f, true);
-            var pmRun = CreateSpriteClip("Assets/Animations/Enemies/PurpleMonk_Run.anim", $"{ArtRoot}/Units/Purple Units/Monk/Run.png", 10f, true);
-            var pmHeal = CreateSpriteClip("Assets/Animations/Enemies/PurpleMonk_Heal.anim", $"{ArtRoot}/Units/Purple Units/Monk/Heal.png", 13f, false);
-            b.PurpleMonk = CreateEnemyController("Assets/Animations/Enemies/AC_PurpleMonk.controller", pmIdle, pmRun, pmHeal);
+            b.YellowWarrior = MakeWarrior("Yellow", "Yellow Units");
+            b.YellowArcher = MakeArcher("Yellow", "Yellow Units");
+            b.RedWarrior = MakeWarrior("Red", "Red Units");
+            b.RedArcher = MakeArcher("Red", "Red Units");
+            b.PurpleWarrior = MakeWarrior("Purple", "Purple Units");
+            b.PurpleArcher = MakeArcher("Purple", "Purple Units");
+            b.BlackWarrior = MakeWarrior("Black", "Black Units");
+
+            b.PurpleMonk = CreateEnemyController("Assets/Animations/Enemies/AC_PurpleMonk.controller",
+                CreateSpriteClip("Assets/Animations/Enemies/PurpleMonk_Idle.anim", $"{ArtRoot}/Units/Purple Units/Monk/Idle.png", 9f, true),
+                CreateSpriteClip("Assets/Animations/Enemies/PurpleMonk_Run.anim", $"{ArtRoot}/Units/Purple Units/Monk/Run.png", 10f, true),
+                CreateSpriteClip("Assets/Animations/Enemies/PurpleMonk_Heal.anim", $"{ArtRoot}/Units/Purple Units/Monk/Heal.png", 13f, false));
+
+            b.BlackLancer = CreateEnemyController("Assets/Animations/Enemies/AC_BlackLancer.controller",
+                CreateSpriteClip("Assets/Animations/Enemies/BlackLancer_Idle.anim", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Idle.png", 10f, true),
+                CreateSpriteClip("Assets/Animations/Enemies/BlackLancer_Run.anim", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Run.png", 12f, true),
+                CreateSpriteClip("Assets/Animations/Enemies/BlackLancer_Attack.anim", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Right_Attack.png", 11f, false));
 
             // Environment Loops
-            b.Tree1 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree1.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Tree1_Sway.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree1.png", 7f, true));
-            b.Tree2 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree2.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Tree2_Sway.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree2.png", 7f, true));
-            b.Tree3 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree3.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Tree3_Sway.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree3.png", 7f, true));
-            b.Bush1 = CreateSingleLoopController("Assets/Animations/Environment/AC_Bush1.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Bush1_Sway.anim", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe1.png", 7f, true));
-            b.Bush2 = CreateSingleLoopController("Assets/Animations/Environment/AC_Bush2.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Bush2_Sway.anim", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe2.png", 7f, true));
-            b.WaterFoam = CreateSingleLoopController("Assets/Animations/Environment/AC_WaterFoam.controller",
-                CreateSpriteClip("Assets/Animations/Environment/WaterFoam.anim", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", 10f, true));
-            b.Fire = CreateSingleLoopController("Assets/Animations/Environment/AC_Fire.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Fire.anim", $"{ArtRoot}/Particle FX/Fire_01.png", 12f, true));
-            b.Sheep = CreateSingleLoopController("Assets/Animations/Environment/AC_Sheep.controller",
-                CreateSpriteClip("Assets/Animations/Environment/Sheep.anim", $"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", 6f, true));
+            b.Tree1 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree1.controller", CreateSpriteClip("Assets/Animations/Environment/Tree1.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree1.png", 7f, true));
+            b.Tree2 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree2.controller", CreateSpriteClip("Assets/Animations/Environment/Tree2.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree2.png", 7f, true));
+            b.Tree3 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree3.controller", CreateSpriteClip("Assets/Animations/Environment/Tree3.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree3.png", 7f, true));
+            b.Tree4 = CreateSingleLoopController("Assets/Animations/Environment/AC_Tree4.controller", CreateSpriteClip("Assets/Animations/Environment/Tree4.anim", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree4.png", 7f, true));
+            b.Bush1 = CreateSingleLoopController("Assets/Animations/Environment/AC_Bush1.controller", CreateSpriteClip("Assets/Animations/Environment/Bush1.anim", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe1.png", 7f, true));
+            b.Bush2 = CreateSingleLoopController("Assets/Animations/Environment/AC_Bush2.controller", CreateSpriteClip("Assets/Animations/Environment/Bush2.anim", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe2.png", 7f, true));
+            b.Bush3 = CreateSingleLoopController("Assets/Animations/Environment/AC_Bush3.controller", CreateSpriteClip("Assets/Animations/Environment/Bush3.anim", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe3.png", 7f, true));
+            b.WaterFoam = CreateSingleLoopController("Assets/Animations/Environment/AC_WaterFoam.controller", CreateSpriteClip("Assets/Animations/Environment/WaterFoam.anim", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", 10f, true));
+            b.WaterRock1 = CreateSingleLoopController("Assets/Animations/Environment/AC_WaterRock1.controller", CreateSpriteClip("Assets/Animations/Environment/WaterRock1.anim", $"{ArtRoot}/Terrain/Decorations/Rocks in the Water/Water Rocks_01.png", 8f, true));
+            b.WaterRock2 = CreateSingleLoopController("Assets/Animations/Environment/AC_WaterRock2.controller", CreateSpriteClip("Assets/Animations/Environment/WaterRock2.anim", $"{ArtRoot}/Terrain/Decorations/Rocks in the Water/Water Rocks_02.png", 8f, true));
+            b.Fire1 = CreateSingleLoopController("Assets/Animations/Environment/AC_Fire1.controller", CreateSpriteClip("Assets/Animations/Environment/Fire1.anim", $"{ArtRoot}/Particle FX/Fire_01.png", 12f, true));
+            b.Fire2 = CreateSingleLoopController("Assets/Animations/Environment/AC_Fire2.controller", CreateSpriteClip("Assets/Animations/Environment/Fire2.anim", $"{ArtRoot}/Particle FX/Fire_02.png", 12f, true));
+            b.Fire3 = CreateSingleLoopController("Assets/Animations/Environment/AC_Fire3.controller", CreateSpriteClip("Assets/Animations/Environment/Fire3.anim", $"{ArtRoot}/Particle FX/Fire_03.png", 12f, true));
+            b.Sheep = CreateSingleLoopController("Assets/Animations/Environment/AC_Sheep.controller", CreateSpriteClip("Assets/Animations/Environment/Sheep.anim", $"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", 6f, true));
+            b.RubberDuck = CreateSingleLoopController("Assets/Animations/Environment/AC_Duck.controller", CreateSpriteClip("Assets/Animations/Environment/Duck.anim", $"{ArtRoot}/Terrain/Decorations/Rubber Duck/Rubber duck.png", 4f, true));
 
             return b;
         }
@@ -669,33 +715,16 @@ namespace TinySwordsARPG.EditorTools
         {
             Sprite[] sprites = LoadOrderedSprites(sheetPath);
             AnimationClip clip = new AnimationClip { frameRate = fps };
-
-            EditorCurveBinding binding = new EditorCurveBinding
-            {
-                type = typeof(SpriteRenderer),
-                path = "",
-                propertyName = "m_Sprite"
-            };
-
+            EditorCurveBinding binding = new EditorCurveBinding { type = typeof(SpriteRenderer), path = "", propertyName = "m_Sprite" };
             ObjectReferenceKeyframe[] keys = new ObjectReferenceKeyframe[sprites.Length];
-            for (int i = 0; i < sprites.Length; i++)
-            {
-                keys[i] = new ObjectReferenceKeyframe
-                {
-                    time = i / fps,
-                    value = sprites[i]
-                };
-            }
+            for (int i = 0; i < sprites.Length; i++) keys[i] = new ObjectReferenceKeyframe { time = i / fps, value = sprites[i] };
             AnimationUtility.SetObjectReferenceCurve(clip, binding, keys);
 
             AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
             settings.loopTime = loop;
             AnimationUtility.SetAnimationClipSettings(clip, settings);
 
-            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath) != null)
-            {
-                AssetDatabase.DeleteAsset(clipPath);
-            }
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath) != null) AssetDatabase.DeleteAsset(clipPath);
             AssetDatabase.CreateAsset(clip, clipPath);
             return clip;
         }
@@ -717,19 +746,13 @@ namespace TinySwordsARPG.EditorTools
             var sAtk2 = sm.AddState("Attack2"); sAtk2.motion = atk2;
             sm.defaultState = sIdle;
 
-            // Idle <-> Run
             var t1 = sIdle.AddTransition(sRun); t1.hasExitTime = false; t1.duration = 0f; t1.AddCondition(AnimatorConditionMode.If, 0, "IsMoving");
             var t2 = sRun.AddTransition(sIdle); t2.hasExitTime = false; t2.duration = 0f; t2.AddCondition(AnimatorConditionMode.IfNot, 0, "IsMoving");
-
-            // Guard
             var tG1 = sIdle.AddTransition(sGuard); tG1.hasExitTime = false; tG1.duration = 0f; tG1.AddCondition(AnimatorConditionMode.If, 0, "IsGuarding");
             var tG2 = sRun.AddTransition(sGuard); tG2.hasExitTime = false; tG2.duration = 0f; tG2.AddCondition(AnimatorConditionMode.If, 0, "IsGuarding");
             var tGOut = sGuard.AddTransition(sIdle); tGOut.hasExitTime = false; tGOut.duration = 0f; tGOut.AddCondition(AnimatorConditionMode.IfNot, 0, "IsGuarding");
-
-            // AnyState -> Attack1 / Attack2 -> Idle
             var tA1 = sm.AddAnyStateTransition(sAtk1); tA1.hasExitTime = false; tA1.duration = 0f; tA1.canTransitionToSelf = true; tA1.AddCondition(AnimatorConditionMode.If, 0, "Attack1");
             var tA2 = sm.AddAnyStateTransition(sAtk2); tA2.hasExitTime = false; tA2.duration = 0f; tA2.canTransitionToSelf = true; tA2.AddCondition(AnimatorConditionMode.If, 0, "Attack2");
-
             var tA1Out = sAtk1.AddTransition(sIdle); tA1Out.hasExitTime = true; tA1Out.exitTime = 0.95f; tA1Out.duration = 0f;
             var tA2Out = sAtk2.AddTransition(sIdle); tA2Out.hasExitTime = true; tA2Out.exitTime = 0.95f; tA2Out.duration = 0f;
 
@@ -771,124 +794,116 @@ namespace TinySwordsARPG.EditorTools
         }
 
         // =====================================================================
-        // 5. SCRIPTABLE OBJECT CONFIGS
+        // 5. 12 ITEMS + CONFIGS
         // =====================================================================
+        private struct ItemCatalogBundle
+        {
+            public ItemData IronBlade, SteelDirk, BattleAxe, WarHammer, RoyalBlade;
+            public ItemData OakBuckler, AegisShield, LuckyPickaxe, LuckyDuckCharm;
+            public ItemData RoastMeat, MonkElixir;
+            public ItemData OakTimber, GoldOre;
+            public ItemData[] ShopStock;
+        }
+
+        private static ItemCatalogBundle CreateAllItemAssets()
+        {
+            Sprite spSword = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_05.png");
+            Sprite spShield = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_06.png");
+            Sprite spMeat = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_04.png");
+            Sprite spWood = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_02.png");
+            Sprite spGold = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png");
+            Sprite spElixir = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/UI Elements/UI Elements/Icons/Icon_12.png");
+            Sprite spHammer = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Tools/Tool_01.png");
+            Sprite spAxe = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Tools/Tool_02.png");
+            Sprite spDirk = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Tools/Tool_03.png");
+            Sprite spPick = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Tools/Tool_04.png");
+            Sprite spGoldSword = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_SwordGold.png");
+            Sprite spDuck = LoadOrderedSprites($"{ArtRoot}/Terrain/Decorations/Rubber Duck/Rubber duck.png").FirstOrDefault();
+
+            ItemData Make(string id, Action<ItemData> cfg) => CreateOrUpdateAsset<ItemData>($"Assets/ScriptableObjects/Items/{id}.asset", d => { d.itemId = id; cfg(d); });
+
+            var b = new ItemCatalogBundle();
+
+            b.IronBlade = Make("item_iron_blade", d => { d.displayName = "Knight's Iron Blade"; d.category = ItemCategory.Weapon; d.rarity = ItemRarity.Common; d.icon = spSword; d.buyPrice = 20; d.sellPrice = 8; d.bonusAttack = 2; d.description = "Trusted standard-issue broadsword of the Blue Bastion."; });
+            b.SteelDirk = Make("item_steel_dirk", d => { d.displayName = "Swift Steel Dirk"; d.category = ItemCategory.Weapon; d.rarity = ItemRarity.Uncommon; d.icon = spDirk; d.buyPrice = 55; d.sellPrice = 25; d.bonusAttack = 9; d.bonusCritChance = 0.12f; d.bonusMoveSpeed = 0.5f; d.description = "Light razor blade prized by scouts for quick strikes and speed."; });
+            b.BattleAxe = Make("item_battle_axe", d => { d.displayName = "Timber Battle Axe"; d.category = ItemCategory.Weapon; d.rarity = ItemRarity.Rare; d.icon = spAxe; d.buyPrice = 110; d.sellPrice = 50; d.bonusAttack = 18; d.bonusCritChance = 0.10f; d.description = "Heavy steel cleaver forged to split shields and oak alike."; });
+            b.WarHammer = Make("item_war_hammer", d => { d.displayName = "Bastion War Hammer"; d.category = ItemCategory.Weapon; d.rarity = ItemRarity.Epic; d.icon = spHammer; d.buyPrice = 190; d.sellPrice = 90; d.bonusAttack = 30; d.bonusMaxHp = 35; d.description = "Crushing siege mallet that bolsters both strike power and vitality."; });
+            b.RoyalBlade = Make("item_royal_blade", d => { d.displayName = "Gilded Royal Blade"; d.category = ItemCategory.Weapon; d.rarity = ItemRarity.Legendary; d.icon = spGoldSword; d.buyPrice = 320; d.sellPrice = 150; d.bonusAttack = 46; d.bonusCritChance = 0.22f; d.bonusMoveSpeed = 0.6f; d.description = "Masterwork golden greatsword of the Archipelago Kings."; });
+
+            b.OakBuckler = Make("item_oak_buckler", d => { d.displayName = "Oak Knight Buckler"; d.category = ItemCategory.Shield; d.rarity = ItemRarity.Uncommon; d.icon = spShield; d.buyPrice = 60; d.sellPrice = 28; d.bonusMaxHp = 30; d.bonusGuardReduction = 0.08f; d.description = "Reinforced oak-and-steel heater shield."; });
+            b.AegisShield = Make("item_aegis_shield", d => { d.displayName = "Aegis Bastion Shield"; d.category = ItemCategory.Shield; d.rarity = ItemRarity.Epic; d.icon = spShield; d.iconTint = new Color(1f, 0.88f, 0.45f); d.buyPrice = 180; d.sellPrice = 85; d.bonusMaxHp = 85; d.bonusGuardReduction = 0.16f; d.description = "Gilded tower shield that turns away even a Lancer's charge."; });
+            b.LuckyPickaxe = Make("item_lucky_pickaxe", d => { d.displayName = "Prospector's Pick"; d.category = ItemCategory.Accessory; d.rarity = ItemRarity.Rare; d.icon = spPick; d.buyPrice = 120; d.sellPrice = 55; d.bonusAttack = 8; d.bonusCritChance = 0.14f; d.bonusGoldOnKill = 5; d.description = "Worn at the belt — grants +5 extra Gold on every enemy slain."; });
+            b.LuckyDuckCharm = Make("item_lucky_duck", d => { d.displayName = "Golden Duck Charm"; d.category = ItemCategory.Accessory; d.rarity = ItemRarity.Legendary; d.icon = spDuck; d.buyPrice = 500; d.sellPrice = 200; d.bonusMaxHp = 50; d.bonusMoveSpeed = 0.9f; d.bonusCritChance = 0.20f; d.bonusGoldOnKill = 10; d.description = "A mysterious squeaky relic found in the southeastern cove."; });
+
+            b.RoastMeat = Make("item_roast_meat", d => { d.displayName = "Roast Meat"; d.category = ItemCategory.Consumable; d.rarity = ItemRarity.Common; d.icon = spMeat; d.buyPrice = 18; d.sellPrice = 7; d.maxStack = 15; d.healAmount = 60; d.description = "Hearty campfire steak. Press [1] anytime to heal 60 HP."; });
+            b.MonkElixir = Make("item_monk_elixir", d => { d.displayName = "Sanctuary Elixir"; d.category = ItemCategory.Consumable; d.rarity = ItemRarity.Rare; d.icon = spElixir; d.iconTint = new Color(0.55f, 1f, 0.78f); d.buyPrice = 42; d.sellPrice = 18; d.maxStack = 10; d.healAmount = 130; d.resetSkillCooldowns = true; d.description = "Blessed tonic. Press [2] to heal 130 HP and reset Dash & Whirlwind."; });
+
+            b.OakTimber = Make("item_oak_timber", d => { d.displayName = "Oak Timber"; d.category = ItemCategory.Material; d.rarity = ItemRarity.Common; d.icon = spWood; d.buyPrice = 14; d.sellPrice = 12; d.maxStack = 50; d.description = "Fresh lumber chopped in Emerald Timberwoods. Sell to Barnaby for Gold!"; });
+            b.GoldOre = Make("item_gold_ore", d => { d.displayName = "Gold Ore Nugget"; d.category = ItemCategory.Material; d.rarity = ItemRarity.Uncommon; d.icon = spGold; d.buyPrice = 30; d.sellPrice = 24; d.maxStack = 50; d.description = "Rich gold vein chunk mined in Sunlit Goldfields. High market value!"; });
+
+            b.ShopStock = new[]
+            {
+                b.RoastMeat, b.MonkElixir,
+                b.SteelDirk, b.BattleAxe,
+                b.WarHammer, b.RoyalBlade,
+                b.OakBuckler, b.AegisShield,
+                b.LuckyPickaxe, b.IronBlade
+            };
+            return b;
+        }
+
         private struct ConfigBundle
         {
             public PlayerStatsData PlayerStats;
-            public EnemyData RedWarrior;
-            public EnemyData RedArcher;
-            public EnemyData PurpleMonk;
-            public EnemyData BlackLancerBoss;
+            public EnemyData YellowWarrior, YellowArcher, YellowCaptain;
+            public EnemyData RedWarrior, RedArcher, RedCaptain;
+            public EnemyData PurpleWarrior, PurpleArcher, PurpleMonk, PurpleBoss;
+            public EnemyData BlackGuard, BlackLancerBoss;
         }
 
         private static ConfigBundle CreateScriptableObjectConfigs()
         {
             PlayerStatsData pStats = CreateOrUpdateAsset<PlayerStatsData>("Assets/ScriptableObjects/Config/PlayerStats.asset", s =>
             {
-                s.maxHp = 130;
-                s.moveSpeed = 5.6f;
-                s.dashSpeed = 14f;
-                s.dashDuration = 0.20f;
-                s.dashCooldown = 0.85f;
-                s.attack1Damage = 24;
-                s.attack2Damage = 38;
-                s.spinSkillDamage = 55;
-                s.spinSkillRadius = 2.6f;
-                s.spinSkillCooldown = 4.2f;
-                s.perfectParryWindow = 0.26f;
+                s.maxHp = 130; s.moveSpeed = 5.8f; s.dashSpeed = 14.5f; s.dashDuration = 0.20f; s.dashCooldown = 0.80f;
+                s.attack1Damage = 24; s.attack2Damage = 38; s.spinSkillDamage = 55; s.spinSkillRadius = 2.6f; s.spinSkillCooldown = 4.0f; s.perfectParryWindow = 0.26f;
             });
 
-            EnemyData rw = CreateOrUpdateAsset<EnemyData>("Assets/ScriptableObjects/Config/Enemy_RedWarrior.asset", e =>
-            {
-                e.displayName = "Crimson Raider";
-                e.role = EnemyRole.MeleeWarrior;
-                e.isBoss = false;
-                e.maxHp = 65;
-                e.moveSpeed = 2.85f;
-                e.attackDamage = 14;
-                e.attackRange = 1.5f;
-                e.attackCooldown = 1.35f;
-                e.telegraphDuration = 0.42f;
-                e.scoreValue = 100;
-                e.xpValue = 28;
-                e.goldDropCount = 2;
-                e.meatDropChance = 0.28f;
-            });
-
-            EnemyData ra = CreateOrUpdateAsset<EnemyData>("Assets/ScriptableObjects/Config/Enemy_RedArcher.asset", e =>
-            {
-                e.displayName = "Crimson Marksman";
-                e.role = EnemyRole.RangedArcher;
-                e.isBoss = false;
-                e.maxHp = 48;
-                e.moveSpeed = 2.55f;
-                e.attackDamage = 12;
-                e.attackRange = 7.8f;
-                e.preferredRange = 5.6f;
-                e.attackCooldown = 2.05f;
-                e.telegraphDuration = 0.46f;
-                e.projectileSpeed = 9.0f;
-                e.scoreValue = 120;
-                e.xpValue = 32;
-                e.goldDropCount = 2;
-                e.meatDropChance = 0.24f;
-            });
-
-            EnemyData pm = CreateOrUpdateAsset<EnemyData>("Assets/ScriptableObjects/Config/Enemy_PurpleMonk.asset", e =>
-            {
-                e.displayName = "Violet Cleric";
-                e.role = EnemyRole.SupportMonk;
-                e.isBoss = false;
-                e.maxHp = 58;
-                e.moveSpeed = 2.4f;
-                e.attackDamage = 8;
-                e.attackCooldown = 3.2f;
-                e.telegraphDuration = 0.55f;
-                e.healAmount = 26;
-                e.healRadius = 4.6f;
-                e.scoreValue = 160;
-                e.xpValue = 40;
-                e.goldDropCount = 3;
-                e.meatDropChance = 0.45f;
-            });
-
-            EnemyData boss = CreateOrUpdateAsset<EnemyData>("Assets/ScriptableObjects/Config/Enemy_BlackLancerBoss.asset", e =>
-            {
-                e.displayName = "Black Lancer Commander";
-                e.role = EnemyRole.EliteLancerBoss;
-                e.isBoss = true;
-                e.maxHp = 340;
-                e.moveSpeed = 3.15f;
-                e.knockbackResistance = 0.65f;
-                e.attackDamage = 24;
-                e.attackRange = 2.25f;
-                e.attackCooldown = 1.65f;
-                e.telegraphDuration = 0.50f;
-                e.scoreValue = 650;
-                e.xpValue = 120;
-                e.goldDropCount = 8;
-                e.meatDropChance = 1.0f;
-            });
+            EnemyData MakeEnemy(string id, string name, EnemyRole role, bool boss, int hp, float spd, int dmg, float range, float pref, float cd, int score, int xp, int gold, float meat)
+                => CreateOrUpdateAsset<EnemyData>($"Assets/ScriptableObjects/Config/{id}.asset", e =>
+                {
+                    e.displayName = name; e.role = role; e.isBoss = boss; e.maxHp = hp; e.moveSpeed = spd;
+                    e.knockbackResistance = boss ? 0.62f : 0.15f;
+                    e.attackDamage = dmg; e.attackRange = range; e.preferredRange = pref; e.attackCooldown = cd;
+                    e.telegraphDuration = boss ? 0.48f : 0.42f; e.projectileSpeed = 9.0f; e.healAmount = 28; e.healRadius = 5.0f;
+                    e.scoreValue = score; e.xpValue = xp; e.goldDropCount = gold; e.meatDropChance = meat;
+                });
 
             return new ConfigBundle
             {
                 PlayerStats = pStats,
-                RedWarrior = rw,
-                RedArcher = ra,
-                PurpleMonk = pm,
-                BlackLancerBoss = boss
+                YellowWarrior = MakeEnemy("Enemy_YellowWarrior", "Timber Bandit", EnemyRole.MeleeWarrior, false, 60, 2.8f, 12, 1.5f, 1.2f, 1.4f, 90, 26, 2, 0.30f),
+                YellowArcher = MakeEnemy("Enemy_YellowArcher", "Timber Poacher", EnemyRole.RangedArcher, false, 45, 2.5f, 11, 7.5f, 5.5f, 2.1f, 100, 28, 2, 0.25f),
+                YellowCaptain = MakeEnemy("Enemy_YellowCaptain", "Timber Bandit Chief", EnemyRole.MeleeWarrior, true, 190, 3.0f, 18, 1.85f, 1.4f, 1.5f, 350, 85, 6, 0.90f),
+
+                RedWarrior = MakeEnemy("Enemy_RedWarrior", "Crimson Raider", EnemyRole.MeleeWarrior, false, 80, 2.95f, 15, 1.55f, 1.2f, 1.3f, 120, 34, 3, 0.30f),
+                RedArcher = MakeEnemy("Enemy_RedArcher", "Crimson Marksman", EnemyRole.RangedArcher, false, 58, 2.6f, 14, 8.0f, 5.8f, 1.95f, 130, 36, 3, 0.25f),
+                RedCaptain = MakeEnemy("Enemy_RedCaptain", "Crimson Warlord", EnemyRole.MeleeWarrior, true, 240, 3.1f, 22, 1.9f, 1.4f, 1.45f, 450, 100, 8, 1.0f),
+
+                PurpleWarrior = MakeEnemy("Enemy_PurpleWarrior", "Violet Zealot", EnemyRole.MeleeWarrior, false, 95, 3.0f, 17, 1.55f, 1.2f, 1.25f, 145, 42, 3, 0.32f),
+                PurpleArcher = MakeEnemy("Enemy_PurpleArcher", "Violet Hunter", EnemyRole.RangedArcher, false, 68, 2.65f, 15, 8.2f, 6.0f, 1.9f, 155, 44, 3, 0.28f),
+                PurpleMonk = MakeEnemy("Enemy_PurpleMonk", "Violet Cleric", EnemyRole.SupportMonk, false, 72, 2.5f, 10, 5.0f, 5.0f, 3.0f, 180, 48, 4, 0.45f),
+                PurpleBoss = MakeEnemy("Enemy_PurpleBoss", "Violet Arch-Templar", EnemyRole.MeleeWarrior, true, 280, 3.15f, 24, 1.95f, 1.5f, 1.4f, 520, 120, 9, 1.0f),
+
+                BlackGuard = MakeEnemy("Enemy_BlackGuard", "Obsidian Knight", EnemyRole.MeleeWarrior, false, 120, 3.05f, 20, 1.65f, 1.2f, 1.25f, 190, 55, 4, 0.35f),
+                BlackLancerBoss = MakeEnemy("Enemy_BlackLancerBoss", "Black Lancer Commander", EnemyRole.EliteLancerBoss, true, 460, 3.25f, 28, 2.35f, 1.8f, 1.55f, 900, 200, 12, 1.0f)
             };
         }
 
         private static T CreateOrUpdateAsset<T>(string path, Action<T> setup) where T : ScriptableObject
         {
             T asset = AssetDatabase.LoadAssetAtPath<T>(path);
-            if (asset == null)
-            {
-                asset = ScriptableObject.CreateInstance<T>();
-                AssetDatabase.CreateAsset(asset, path);
-            }
+            if (asset == null) { asset = ScriptableObject.CreateInstance<T>(); AssetDatabase.CreateAsset(asset, path); }
             setup(asset);
             EditorUtility.SetDirty(asset);
             return asset;
@@ -899,109 +914,71 @@ namespace TinySwordsARPG.EditorTools
         // =====================================================================
         private struct PrefabBundle
         {
-            public GameObject PlayerWarrior;
-            public GameObject RedWarrior;
-            public GameObject RedArcher;
-            public GameObject PurpleMonk;
-            public GameObject BlackLancerBoss;
-            public GameObject EnemyArrow;
-            public GameObject PickupGold;
-            public GameObject PickupMeat;
-            public GameObject FxDustDash;
-            public GameObject FxHitExplosion;
-            public GameObject FxBigExplosion;
-            public GameObject FxHealAura;
+            public GameObject PlayerWarrior, EnemyArrow, PickupGold, PickupMeat;
+            public GameObject YellowWarrior, YellowArcher, YellowCaptain;
+            public GameObject RedWarrior, RedArcher, RedCaptain;
+            public GameObject PurpleWarrior, PurpleArcher, PurpleMonk, PurpleBoss;
+            public GameObject BlackGuard, BlackLancerBoss;
+            public GameObject FxDustDash, FxHitExplosion, FxBigExplosion, FxHealAura;
         }
 
-        private static PrefabBundle CreateAllPrefabs(AnimationBundle anims, ConfigBundle cfg)
+        private static PrefabBundle CreateAllPrefabs(AnimationBundle anims, ConfigBundle cfg, ItemCatalogBundle items)
         {
             PrefabBundle p = new PrefabBundle();
 
-            // FX Prefabs
             p.FxDustDash = CreateFxPrefab("Assets/Prefabs/FX/FX_DustDash.prefab", $"{ArtRoot}/Particle FX/Dust_01.png", 16f);
             p.FxHitExplosion = CreateFxPrefab("Assets/Prefabs/FX/FX_HitExplosion.prefab", $"{ArtRoot}/Particle FX/Dust_02.png", 20f);
             p.FxBigExplosion = CreateFxPrefab("Assets/Prefabs/FX/FX_BigExplosion.prefab", $"{ArtRoot}/Particle FX/Explosion_01.png", 16f);
             p.FxHealAura = CreateFxPrefab("Assets/Prefabs/FX/FX_HealAura.prefab", $"{ArtRoot}/Units/Purple Units/Monk/Heal_Effect.png", 16f);
 
-            // Pickups
             p.PickupGold = CreatePickupPrefab("Assets/Prefabs/Pickups/Pickup_Gold.prefab",
-                $"{ArtRoot}/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png", PickupType.Gold, 1, 0.78f, p.FxDustDash);
+                $"{ArtRoot}/Terrain/Resources/Gold/Gold Resource/Gold_Resource.png", PickupType.Gold, 6, 0.78f, p.FxDustDash, null);
             p.PickupMeat = CreatePickupPrefab("Assets/Prefabs/Pickups/Pickup_Meat.prefab",
-                $"{ArtRoot}/Terrain/Resources/Meat/Meat Resource/Meat Resource.png", PickupType.Meat, 32, 0.95f, p.FxHealAura);
+                $"{ArtRoot}/Terrain/Resources/Meat/Meat Resource/Meat Resource.png", PickupType.Meat, 36, 0.95f, p.FxHealAura, items.RoastMeat);
 
-            // Enemy Arrow Projectile
+            // Arrow
             {
                 GameObject go = new GameObject("EnemyArrow");
                 SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Units/Red Units/Archer/Arrow.png");
-                sr.sortingLayerName = "FX";
-                sr.sortingOrder = 50;
-
-                Rigidbody2D rb = go.AddComponent<Rigidbody2D>();
-                rb.gravityScale = 0f;
-                rb.interpolation = RigidbodyInterpolation2D.Interpolate;
-
-                CircleCollider2D col = go.AddComponent<CircleCollider2D>();
-                col.radius = 0.24f;
-                col.isTrigger = true;
-
+                sr.sortingLayerName = "FX"; sr.sortingOrder = 50;
+                Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+                CircleCollider2D col = go.AddComponent<CircleCollider2D>(); col.radius = 0.24f; col.isTrigger = true;
                 go.AddComponent<Projectile2D>();
                 p.EnemyArrow = SavePrefab(go, "Assets/Prefabs/Combat/EnemyArrow.prefab");
             }
 
-            // Player Warrior Prefab
+            // Player
             {
                 GameObject go = new GameObject("PlayerWarrior");
                 SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = LoadOrderedSprites($"{ArtRoot}/Units/Blue Units/Warrior/Warrior_Idle.png").FirstOrDefault();
                 sr.sortingLayerName = "Entities";
-
-                Animator anim = go.AddComponent<Animator>();
-                anim.runtimeAnimatorController = anims.PlayerWarrior;
-
-                Rigidbody2D rb = go.AddComponent<Rigidbody2D>();
-                rb.gravityScale = 0f;
-                rb.freezeRotation = true;
-                rb.interpolation = RigidbodyInterpolation2D.Interpolate;
-
-                CircleCollider2D col = go.AddComponent<CircleCollider2D>();
-                col.radius = 0.42f;
-                col.offset = new Vector2(0f, 0.08f);
-
+                Animator anim = go.AddComponent<Animator>(); anim.runtimeAnimatorController = anims.PlayerWarrior;
+                Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+                CircleCollider2D col = go.AddComponent<CircleCollider2D>(); col.radius = 0.42f; col.offset = new Vector2(0f, 0.08f);
                 go.AddComponent<YSortRenderer>();
                 go.AddComponent<HealthSystem>();
-                PlayerController pc = go.AddComponent<PlayerController>();
-                pc.ConfigurePrefabs(cfg.PlayerStats, p.FxDustDash, p.FxHitExplosion, p.FxBigExplosion);
-
+                go.AddComponent<PlayerController>().ConfigurePrefabs(cfg.PlayerStats, p.FxDustDash, p.FxHitExplosion, p.FxBigExplosion);
                 p.PlayerWarrior = SavePrefab(go, "Assets/Prefabs/Player/PlayerWarrior.prefab");
             }
 
-            // Enemies
-            p.RedWarrior = CreateEnemyPrefab<EnemyMeleeAI>(
-                "Assets/Prefabs/Enemies/Enemy_RedWarrior.prefab",
-                "Enemy_RedWarrior",
-                $"{ArtRoot}/Units/Red Units/Warrior/Warrior_Idle.png",
-                anims.RedWarrior, cfg.RedWarrior, 0.42f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
+            // All 4 Hostile Faction Prefabs
+            p.YellowWarrior = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_YellowWarrior.prefab", "Enemy_YellowWarrior", $"{ArtRoot}/Units/Yellow Units/Warrior/Warrior_Idle.png", anims.YellowWarrior, cfg.YellowWarrior, 0.42f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
+            p.YellowArcher = CreateEnemyPrefab<EnemyArcherAI>("Assets/Prefabs/Enemies/Enemy_YellowArcher.prefab", "Enemy_YellowArcher", $"{ArtRoot}/Units/Yellow Units/Archer/Archer_Idle.png", anims.YellowArcher, cfg.YellowArcher, 0.38f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat, ai => ai.ConfigureArrow(p.EnemyArrow, p.FxHitExplosion));
+            p.YellowCaptain = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_YellowCaptain.prefab", "Enemy_YellowCaptain", $"{ArtRoot}/Units/Yellow Units/Warrior/Warrior_Idle.png", anims.YellowWarrior, cfg.YellowCaptain, 0.50f, 1.28f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
 
-            p.RedArcher = CreateEnemyPrefab<EnemyArcherAI>(
-                "Assets/Prefabs/Enemies/Enemy_RedArcher.prefab",
-                "Enemy_RedArcher",
-                $"{ArtRoot}/Units/Red Units/Archer/Archer_Idle.png",
-                anims.RedArcher, cfg.RedArcher, 0.38f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat,
-                ai => ai.ConfigureArrow(p.EnemyArrow, p.FxHitExplosion));
+            p.RedWarrior = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_RedWarrior.prefab", "Enemy_RedWarrior", $"{ArtRoot}/Units/Red Units/Warrior/Warrior_Idle.png", anims.RedWarrior, cfg.RedWarrior, 0.42f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
+            p.RedArcher = CreateEnemyPrefab<EnemyArcherAI>("Assets/Prefabs/Enemies/Enemy_RedArcher.prefab", "Enemy_RedArcher", $"{ArtRoot}/Units/Red Units/Archer/Archer_Idle.png", anims.RedArcher, cfg.RedArcher, 0.38f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat, ai => ai.ConfigureArrow(p.EnemyArrow, p.FxHitExplosion));
+            p.RedCaptain = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_RedCaptain.prefab", "Enemy_RedCaptain", $"{ArtRoot}/Units/Red Units/Warrior/Warrior_Idle.png", anims.RedWarrior, cfg.RedCaptain, 0.50f, 1.30f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
 
-            p.PurpleMonk = CreateEnemyPrefab<EnemyMonkAI>(
-                "Assets/Prefabs/Enemies/Enemy_PurpleMonk.prefab",
-                "Enemy_PurpleMonk",
-                $"{ArtRoot}/Units/Purple Units/Monk/Idle.png",
-                anims.PurpleMonk, cfg.PurpleMonk, 0.40f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat,
-                ai => ai.ConfigureHealFx(p.FxHealAura));
+            p.PurpleWarrior = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_PurpleWarrior.prefab", "Enemy_PurpleWarrior", $"{ArtRoot}/Units/Purple Units/Warrior/Warrior_Idle.png", anims.PurpleWarrior, cfg.PurpleWarrior, 0.42f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
+            p.PurpleArcher = CreateEnemyPrefab<EnemyArcherAI>("Assets/Prefabs/Enemies/Enemy_PurpleArcher.prefab", "Enemy_PurpleArcher", $"{ArtRoot}/Units/Purple Units/Archer/Archer_Idle.png", anims.PurpleArcher, cfg.PurpleArcher, 0.38f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat, ai => ai.ConfigureArrow(p.EnemyArrow, p.FxHitExplosion));
+            p.PurpleMonk = CreateEnemyPrefab<EnemyMonkAI>("Assets/Prefabs/Enemies/Enemy_PurpleMonk.prefab", "Enemy_PurpleMonk", $"{ArtRoot}/Units/Purple Units/Monk/Idle.png", anims.PurpleMonk, cfg.PurpleMonk, 0.40f, 1.0f, p.FxBigExplosion, p.PickupGold, p.PickupMeat, ai => ai.ConfigureHealFx(p.FxHealAura));
+            p.PurpleBoss = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_PurpleBoss.prefab", "Enemy_PurpleBoss", $"{ArtRoot}/Units/Purple Units/Warrior/Warrior_Idle.png", anims.PurpleWarrior, cfg.PurpleBoss, 0.52f, 1.32f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
 
-            p.BlackLancerBoss = CreateEnemyPrefab<EnemyMeleeAI>(
-                "Assets/Prefabs/Enemies/Enemy_BlackLancerBoss.prefab",
-                "Enemy_BlackLancerBoss",
-                $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Idle.png",
-                anims.BlackLancer, cfg.BlackLancerBoss, 0.58f, 1.15f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
+            p.BlackGuard = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_BlackGuard.prefab", "Enemy_BlackGuard", $"{ArtRoot}/Units/Black Units/Warrior/Warrior_Idle.png", anims.BlackWarrior, cfg.BlackGuard, 0.44f, 1.08f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
+            p.BlackLancerBoss = CreateEnemyPrefab<EnemyMeleeAI>("Assets/Prefabs/Enemies/Enemy_BlackLancerBoss.prefab", "Enemy_BlackLancerBoss", $"{ArtRoot}/Units/Black Units/Lancer/Lancer_Idle.png", anims.BlackLancer, cfg.BlackLancerBoss, 0.58f, 1.24f, p.FxBigExplosion, p.PickupGold, p.PickupMeat);
 
             return p;
         }
@@ -1012,30 +989,21 @@ namespace TinySwordsARPG.EditorTools
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             Sprite[] frames = LoadOrderedSprites(sheetPath);
             if (frames.Length > 0) sr.sprite = frames[0];
-            sr.sortingLayerName = "FX";
-            sr.sortingOrder = 100;
-
-            OneShotSpriteFX fx = go.AddComponent<OneShotSpriteFX>();
-            fx.Setup(frames, fps);
+            sr.sortingLayerName = "FX"; sr.sortingOrder = 100;
+            go.AddComponent<OneShotSpriteFX>().Setup(frames, fps);
             return SavePrefab(go, prefabPath);
         }
 
-        private static GameObject CreatePickupPrefab(string prefabPath, string spritePath, PickupType type, int amount, float scale, GameObject fxPrefab)
+        private static GameObject CreatePickupPrefab(string prefabPath, string spritePath, PickupType type, int amount, float scale, GameObject fxPrefab, ItemData item)
         {
             GameObject go = new GameObject(Path.GetFileNameWithoutExtension(prefabPath));
             go.transform.localScale = Vector3.one * scale;
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
             sr.sortingLayerName = "Entities";
-
-            CircleCollider2D col = go.AddComponent<CircleCollider2D>();
-            col.radius = 0.55f;
-            col.isTrigger = true;
-
+            CircleCollider2D col = go.AddComponent<CircleCollider2D>(); col.radius = 0.55f; col.isTrigger = true;
             go.AddComponent<YSortRenderer>();
-            PickupItem item = go.AddComponent<PickupItem>();
-            item.Configure(type, amount, fxPrefab);
-
+            go.AddComponent<PickupItem>().Configure(type, amount, fxPrefab, item);
             return SavePrefab(go, prefabPath);
         }
 
@@ -1046,29 +1014,17 @@ namespace TinySwordsARPG.EditorTools
         {
             GameObject go = new GameObject(goName);
             go.transform.localScale = Vector3.one * scale;
-
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = LoadOrderedSprites(idleSheet).FirstOrDefault();
             sr.sortingLayerName = "Entities";
-
-            Animator anim = go.AddComponent<Animator>();
-            anim.runtimeAnimatorController = ctrl;
-
-            Rigidbody2D rb = go.AddComponent<Rigidbody2D>();
-            rb.gravityScale = 0f;
-            rb.freezeRotation = true;
-            rb.interpolation = RigidbodyInterpolation2D.Interpolate;
-
-            CircleCollider2D col = go.AddComponent<CircleCollider2D>();
-            col.radius = colliderRadius;
-            col.offset = new Vector2(0f, 0.1f);
-
+            Animator anim = go.AddComponent<Animator>(); anim.runtimeAnimatorController = ctrl;
+            Rigidbody2D rb = go.AddComponent<Rigidbody2D>(); rb.gravityScale = 0f; rb.freezeRotation = true; rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            CircleCollider2D col = go.AddComponent<CircleCollider2D>(); col.radius = colliderRadius; col.offset = new Vector2(0f, 0.1f);
             go.AddComponent<YSortRenderer>();
             go.AddComponent<HealthSystem>();
             T ai = go.AddComponent<T>();
             ai.ConfigurePrefabs(data, deathFx, goldPrefab, meatPrefab);
             extraSetup?.Invoke(ai);
-
             return SavePrefab(go, prefabPath);
         }
 
@@ -1080,20 +1036,20 @@ namespace TinySwordsARPG.EditorTools
         }
 
         // =====================================================================
-        // 7. MAIN GAME SCENE CONSTRUCTION
+        // 7. 5-BIOME OPEN-WORLD ARCHIPELAGO SCENE CONSTRUCTION
         // =====================================================================
-        private static void BuildMainGameScene(TilePaletteBundle tiles, AnimationBundle anims, PrefabBundle prefabs)
+        private static void BuildOpenWorldScene(AllBiomesBundle biomes, AnimationBundle anims, ItemCatalogBundle items, PrefabBundle prefabs)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // --- Global URP 2D Light ---
+            // Global URP 2D Light
             GameObject lightGo = new GameObject("Global Light 2D");
             Light2D globalLight = lightGo.AddComponent<Light2D>();
             globalLight.lightType = Light2D.LightType.Global;
             globalLight.intensity = 1.0f;
             globalLight.color = new Color(1f, 0.985f, 0.95f, 1f);
 
-            // --- Main Camera (Pixel Perfect + CameraRig2D) ---
+            // Main Camera (Pixel Perfect + Open World Bounds)
             GameObject camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
             camGo.transform.position = new Vector3(0f, 0f, -10f);
@@ -1101,151 +1057,317 @@ namespace TinySwordsARPG.EditorTools
             cam.orthographic = true;
             cam.orthographicSize = 5.625f;
             cam.backgroundColor = new Color(0.24f, 0.62f, 0.69f, 1f);
-            cam.allowHDR = false;
-            cam.allowMSAA = false;
-            cam.allowDynamicResolution = false;
+            cam.allowHDR = false; cam.allowMSAA = false; cam.allowDynamicResolution = false;
             camGo.AddComponent<AudioListener>();
 
-            UnityEngine.Experimental.Rendering.Universal.PixelPerfectCamera ppc = camGo.AddComponent<UnityEngine.Experimental.Rendering.Universal.PixelPerfectCamera>();
-            ppc.assetsPPU = PPU;
-            ppc.refResolutionX = 640;
-            ppc.refResolutionY = 360;
+            var ppc = camGo.AddComponent<UnityEngine.Experimental.Rendering.Universal.PixelPerfectCamera>();
+            ppc.assetsPPU = PPU; ppc.refResolutionX = 640; ppc.refResolutionY = 360;
 
             CameraRig2D camRig = camGo.AddComponent<CameraRig2D>();
-            camRig.SetBounds(new Vector2(-9.5f, -4.5f), new Vector2(9.5f, 5.2f));
+            camRig.SetBounds(new Vector2(-42f, -33f), new Vector2(42f, 33f));
 
-            // --- World Grid & Tilemaps ---
+            // --- World Grid & 5-Island Archipelago Tilemaps ---
             GameObject gridGo = new GameObject("WorldGrid");
-            Grid grid = gridGo.AddComponent<Grid>();
-            grid.cellSize = Vector3.one;
+            gridGo.AddComponent<Grid>().cellSize = Vector3.one;
 
-            // Water Tilemap
             Tilemap waterMap = CreateTilemapChild(gridGo.transform, "Tilemap_Water", "Water", 0);
-            for (int x = -28; x <= 28; x++)
-            {
-                for (int y = -18; y <= 18; y++)
-                {
-                    waterMap.SetTile(new Vector3Int(x, y, 0), tiles.Water);
-                }
-            }
-
-            // Island Ground Tilemap (28 x 16 lush island: x in [-14..13], y in [-8..7])
             Tilemap groundMap = CreateTilemapChild(gridGo.transform, "Tilemap_Ground", "Ground", 0);
-            int minX = -14, maxX = 13, minY = -8, maxY = 7;
-            for (int x = minX; x <= maxX; x++)
+            Tilemap cliffMap = CreateTilemapChild(gridGo.transform, "Tilemap_Cliffs", "Ground", 2);
+
+            // Water collision map: automatically blocks walking into ocean while leaving all 5 islands & 4 bridges 100% open!
+            GameObject waterColGo = new GameObject("Tilemap_WaterCollider");
+            waterColGo.transform.SetParent(gridGo.transform, false);
+            Tilemap waterColMap = waterColGo.AddComponent<Tilemap>();
+            Rigidbody2D wcRb = waterColGo.AddComponent<Rigidbody2D>(); wcRb.bodyType = RigidbodyType2D.Static;
+            TilemapCollider2D wcCol = waterColGo.AddComponent<TilemapCollider2D>(); wcCol.usedByComposite = true;
+            CompositeCollider2D wcComp = waterColGo.AddComponent<CompositeCollider2D>(); wcComp.geometryType = CompositeCollider2D.GeometryType.Polygons;
+
+            HashSet<Vector2Int> landCells = new HashSet<Vector2Int>();
+
+            void PaintRect(int x0, int x1, int y0, int y1, BiomeTileSet b, bool edges = true)
             {
-                for (int y = minY; y <= maxY; y++)
+                for (int x = x0; x <= x1; x++)
                 {
-                    Tile tile = tiles.GrassC;
-                    if (y == maxY) tile = x == minX ? tiles.GrassTL : (x == maxX ? tiles.GrassTR : tiles.GrassT);
-                    else if (y == minY) tile = x == minX ? tiles.GrassBL : (x == maxX ? tiles.GrassBR : tiles.GrassB);
-                    else if (x == minX) tile = tiles.GrassL;
-                    else if (x == maxX) tile = tiles.GrassR;
-                    groundMap.SetTile(new Vector3Int(x, y, 0), tile);
+                    for (int y = y0; y <= y1; y++)
+                    {
+                        landCells.Add(new Vector2Int(x, y));
+                        Tile t = b.C;
+                        if (edges)
+                        {
+                            if (y == y1) t = x == x0 ? b.TL : (x == x1 ? b.TR : b.T);
+                            else if (y == y0) t = x == x0 ? b.BL : (x == x1 ? b.BR : b.B);
+                            else if (x == x0) t = b.L;
+                            else if (x == x1) t = b.R;
+                        }
+                        groundMap.SetTile(new Vector3Int(x, y, 0), t);
+                    }
                 }
             }
 
-            // Northern Bastion Cliff Terrace (x in [-6..5], y = 4..7)
-            Tilemap cliffMap = CreateTilemapChild(gridGo.transform, "Tilemap_BastionCliff", "Ground", 2);
-            for (int x = -6; x <= 5; x++)
+            // 1. Paint 5 Distinct Biome Islands
+            PaintRect(-16, 15, -10, 9, biomes.Biomes[0]);      // Center: Blue Bastion Sanctuary (Color 1)
+            PaintRect(22, 46, -12, 11, biomes.Biomes[1]);      // East:   Emerald Timberwoods (Color 2)
+            PaintRect(-46, -22, -12, 11, biomes.Biomes[3]);    // West:   Sunlit Goldfields (Color 4)
+            PaintRect(-18, 17, 18, 36, biomes.Biomes[2]);      // North:  Violet Sanctuary (Color 3)
+            PaintRect(-20, 19, -36, -18, biomes.Biomes[4]);    // South:  Obsidian Citadel (Color 5)
+
+            // 2. Paint 4 Wide Lush Causeway Bridges connecting Center Hub to all 4 Regions (seamless center grass!)
+            PaintRect(15, 22, -2, 2, biomes.Biomes[0], edges: false);     // East Bridge
+            PaintRect(-22, -16, -2, 2, biomes.Biomes[3], edges: false);   // West Bridge
+            PaintRect(-2, 2, 9, 18, biomes.Biomes[2], edges: false);      // North Bridge
+            PaintRect(-2, 2, -18, -10, biomes.Biomes[4], edges: false);   // South Bridge
+
+            // Paint nice bridge borders on top/bottom or left/right edges
+            for (int x = 16; x <= 21; x++) { groundMap.SetTile(new Vector3Int(x, 3, 0), biomes.Biomes[0].T); groundMap.SetTile(new Vector3Int(x, -3, 0), biomes.Biomes[0].B); landCells.Add(new Vector2Int(x, 3)); landCells.Add(new Vector2Int(x, -3)); }
+            for (int x = -21; x <= -17; x++) { groundMap.SetTile(new Vector3Int(x, 3, 0), biomes.Biomes[3].T); groundMap.SetTile(new Vector3Int(x, -3, 0), biomes.Biomes[3].B); landCells.Add(new Vector2Int(x, 3)); landCells.Add(new Vector2Int(x, -3)); }
+            for (int y = 10; y <= 17; y++) { groundMap.SetTile(new Vector3Int(-3, y, 0), biomes.Biomes[2].L); groundMap.SetTile(new Vector3Int(3, y, 0), biomes.Biomes[2].R); landCells.Add(new Vector2Int(-3, y)); landCells.Add(new Vector2Int(3, y)); }
+            for (int y = -17; y <= -11; y++) { groundMap.SetTile(new Vector3Int(-3, y, 0), biomes.Biomes[4].L); groundMap.SetTile(new Vector3Int(3, y, 0), biomes.Biomes[4].R); landCells.Add(new Vector2Int(-3, y)); landCells.Add(new Vector2Int(3, y)); }
+
+            // 3. Elevated Cliff Terraces (Blue Keep & Obsidian Citadel)
+            void PaintCliff(int x0, int x1, int wallY, BiomeTileSet b)
             {
-                cliffMap.SetTile(new Vector3Int(x, 4, 0), x == -6 ? tiles.CliffWallL : (x == 5 ? tiles.CliffWallR : tiles.CliffWallC));
-                cliffMap.SetTile(new Vector3Int(x, 5, 0), x == -6 ? tiles.CliffTopL : (x == 5 ? tiles.CliffTopR : tiles.CliffTopC));
-                cliffMap.SetTile(new Vector3Int(x, 6, 0), x == -6 ? tiles.GrassL : (x == 5 ? tiles.GrassR : tiles.GrassC));
-                cliffMap.SetTile(new Vector3Int(x, 7, 0), x == -6 ? tiles.GrassTL : (x == 5 ? tiles.GrassTR : tiles.GrassT));
+                for (int x = x0; x <= x1; x++)
+                {
+                    cliffMap.SetTile(new Vector3Int(x, wallY, 0), x == x0 ? b.CliffWallL : (x == x1 ? b.CliffWallR : b.CliffWallC));
+                    cliffMap.SetTile(new Vector3Int(x, wallY + 1, 0), x == x0 ? b.CliffTopL : (x == x1 ? b.CliffTopR : b.CliffTopC));
+                    cliffMap.SetTile(new Vector3Int(x, wallY + 2, 0), x == x0 ? b.L : (x == x1 ? b.R : b.C));
+                }
+            }
+            PaintCliff(-11, -4, 5, biomes.Biomes[0]);    // Blue Bastion Keep Ridge (NW of center hub so North bridge stays wide open!)
+            PaintCliff(-7, 6, -34, biomes.Biomes[4]);    // Obsidian Citadel Boss Dais
+
+            // 4. Fill Ocean & Exact Ocean Shoreline Colliders
+            for (int x = -60; x <= 60; x++)
+            {
+                for (int y = -48; y <= 48; y++)
+                {
+                    Vector3Int cell = new Vector3Int(x, y, 0);
+                    waterMap.SetTile(cell, biomes.Water);
+                    if (!landCells.Contains(new Vector2Int(x, y)))
+                    {
+                        // Only place collision tiles within 2 tiles of land to keep collider lightweight and crisp
+                        bool nearLand = false;
+                        for (int dx = -1; dx <= 1 && !nearLand; dx++)
+                            for (int dy = -1; dy <= 1 && !nearLand; dy++)
+                                if (landCells.Contains(new Vector2Int(x + dx, y + dy))) nearLand = true;
+                        if (nearLand) waterColMap.SetTile(cell, biomes.Water);
+                    }
+                }
             }
 
-            // Shoreline Boundary Colliders (keeps player & enemies on the island)
-            GameObject boundsRoot = new GameObject("ArenaBounds");
-            CreateWallCollider(boundsRoot.transform, "Wall_North", new Vector2(0f, 5.15f), new Vector2(30f, 1f));
-            CreateWallCollider(boundsRoot.transform, "Wall_South", new Vector2(0f, -7.85f), new Vector2(30f, 1f));
-            CreateWallCollider(boundsRoot.transform, "Wall_West", new Vector2(-13.85f, -1f), new Vector2(1f, 18f));
-            CreateWallCollider(boundsRoot.transform, "Wall_East", new Vector2(13.85f, -1f), new Vector2(1f, 18f));
-
-            // --- Animated Shoreline Water Foam ---
-            GameObject foamRoot = new GameObject("WaterFoam");
-            for (int x = -13; x <= 13; x += 3)
+            // --- Ocean Foam, Water Rocks & Clouds ---
+            GameObject oceanDeco = new GameObject("OceanAtmosphere");
+            Vector3[] foamSpots =
             {
-                PlaceAnimatedProp(foamRoot.transform, $"Foam_S_{x}", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", anims.WaterFoam, new Vector3(x, -8.3f, 0f), "WaterFoam", 0, false, 0f);
-                PlaceAnimatedProp(foamRoot.transform, $"Foam_N_{x}", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", anims.WaterFoam, new Vector3(x, 8.2f, 0f), "WaterFoam", 0, false, 0f);
-            }
-            for (int y = -6; y <= 6; y += 3)
-            {
-                PlaceAnimatedProp(foamRoot.transform, $"Foam_W_{y}", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", anims.WaterFoam, new Vector3(-14.4f, y, 0f), "WaterFoam", 0, false, 0f);
-                PlaceAnimatedProp(foamRoot.transform, $"Foam_E_{y}", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", anims.WaterFoam, new Vector3(14.4f, y, 0f), "WaterFoam", 0, false, 0f);
-            }
-
-            // --- Environment Props & Blue Kingdom Landmarks ---
-            GameObject envRoot = new GameObject("Environment");
-
-            // Bastion Keep (Castle + Towers + House on North Ridge)
-            PlaceStaticProp(envRoot.transform, "Blue_Castle", $"{ArtRoot}/Buildings/Blue Buildings/Castle.png", new Vector3(-0.5f, 5.75f, 0f), "Entities", true, 1.9f);
-            PlaceStaticProp(envRoot.transform, "Blue_Tower_L", $"{ArtRoot}/Buildings/Blue Buildings/Tower.png", new Vector3(-4.8f, 5.55f, 0f), "Entities", true, 0.9f);
-            PlaceStaticProp(envRoot.transform, "Blue_Tower_R", $"{ArtRoot}/Buildings/Blue Buildings/Tower.png", new Vector3(3.8f, 5.55f, 0f), "Entities", true, 0.9f);
-            PlaceStaticProp(envRoot.transform, "Blue_House_W", $"{ArtRoot}/Buildings/Blue Buildings/House1.png", new Vector3(-10.2f, 4.4f, 0f), "Entities", true, 0.95f);
-            PlaceStaticProp(envRoot.transform, "Blue_House_E", $"{ArtRoot}/Buildings/Blue Buildings/House2.png", new Vector3(9.8f, 4.3f, 0f), "Entities", true, 0.95f);
-
-            // Warm Campfire & Grazing Sheep in courtyard
-            PlaceAnimatedProp(envRoot.transform, "Campfire", $"{ArtRoot}/Particle FX/Fire_01.png", anims.Fire, new Vector3(-3.0f, 2.8f, 0f), "Entities", 0, true, 0.3f);
-            PlaceAnimatedProp(envRoot.transform, "Sheep_1", $"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", anims.Sheep, new Vector3(6.8f, 3.2f, 0f), "Entities", 0, true, 0.3f);
-            PlaceAnimatedProp(envRoot.transform, "Sheep_2", $"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", anims.Sheep, new Vector3(-7.6f, 2.7f, 0f), "Entities", 0, true, 0.3f);
-
-            // Swaying Perimeter Trees
-            Vector3[] treePositions =
-            {
-                new Vector3(-12.2f, 5.2f, 0f), new Vector3(-12.5f, 1.8f, 0f), new Vector3(-12.0f, -4.8f, 0f),
-                new Vector3(11.8f, 5.1f, 0f),  new Vector3(12.2f, 1.2f, 0f),  new Vector3(11.6f, -5.0f, 0f),
-                new Vector3(-7.2f, -6.4f, 0f), new Vector3(6.8f, -6.3f, 0f)
+                new Vector3(-14, -10.4f, 0), new Vector3(-7, -10.4f, 0), new Vector3(8, -10.4f, 0), new Vector3(14, -10.4f, 0),
+                new Vector3(26, -12.4f, 0), new Vector3(36, -12.4f, 0), new Vector3(44, -12.4f, 0),
+                new Vector3(-44, -12.4f, 0), new Vector3(-34, -12.4f, 0), new Vector3(-24, -12.4f, 0),
+                new Vector3(-14, 36.4f, 0), new Vector3(0, 36.4f, 0), new Vector3(14, 36.4f, 0),
+                new Vector3(-16, -36.4f, 0), new Vector3(0, -36.4f, 0), new Vector3(16, -36.4f, 0)
             };
-            AnimatorController[] treeAnims = { anims.Tree1, anims.Tree2, anims.Tree3 };
-            string[] treeSheets =
+            for (int i = 0; i < foamSpots.Length; i++)
+                PlaceAnimatedProp(oceanDeco.transform, $"Foam_{i}", $"{ArtRoot}/Terrain/Tileset/Water Foam.png", anims.WaterFoam, foamSpots[i], "WaterFoam", 0, false, 0f);
+
+            Vector3[] waterRockSpots =
             {
-                $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree1.png",
-                $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree2.png",
-                $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree3.png"
+                new Vector3(18, 7.5f, 0), new Vector3(-19, 8f, 0), new Vector3(19, -8.5f, 0),
+                new Vector3(-20, -9f, 0), new Vector3(26, 15.5f, 0), new Vector3(-26, 15.5f, 0),
+                new Vector3(26, -16f, 0), new Vector3(-28, -16f, 0)
             };
-            for (int i = 0; i < treePositions.Length; i++)
-            {
-                int k = i % 3;
-                PlaceAnimatedProp(envRoot.transform, $"Tree_{i + 1}", treeSheets[k], treeAnims[k], treePositions[i], "Entities", 0, true, 0.48f);
-            }
+            for (int i = 0; i < waterRockSpots.Length; i++)
+                PlaceAnimatedProp(oceanDeco.transform, $"WaterRock_{i}",
+                    i % 2 == 0 ? $"{ArtRoot}/Terrain/Decorations/Rocks in the Water/Water Rocks_01.png" : $"{ArtRoot}/Terrain/Decorations/Rocks in the Water/Water Rocks_02.png",
+                    i % 2 == 0 ? anims.WaterRock1 : anims.WaterRock2, waterRockSpots[i], "WaterFoam", 1, false, 0f);
 
-            // Bushes, Rocks & Gold Stones
-            Vector3[] bushPos =
-            {
-                new Vector3(-9.0f, 3.3f, 0f), new Vector3(8.2f, 2.8f, 0f),
-                new Vector3(-10.8f, -2.5f, 0f), new Vector3(10.5f, -2.8f, 0f),
-                new Vector3(-3.8f, -6.5f, 0f), new Vector3(3.4f, -6.6f, 0f)
-            };
-            for (int i = 0; i < bushPos.Length; i++)
-            {
-                bool b1 = i % 2 == 0;
-                PlaceAnimatedProp(envRoot.transform, $"Bush_{i + 1}",
-                    b1 ? $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe1.png" : $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe2.png",
-                    b1 ? anims.Bush1 : anims.Bush2, bushPos[i], "Entities", 0, true, 0f);
-            }
-
-            PlaceStaticProp(envRoot.transform, "GoldStone_E1", $"{ArtRoot}/Terrain/Resources/Gold/Gold Stones/Gold Stone 1.png", new Vector3(10.6f, -0.5f, 0f), "Entities", true, 0.55f);
-            PlaceStaticProp(envRoot.transform, "GoldStone_W1", $"{ArtRoot}/Terrain/Resources/Gold/Gold Stones/Gold Stone 3.png", new Vector3(-11.2f, -0.6f, 0f), "Entities", true, 0.55f);
-            PlaceStaticProp(envRoot.transform, "Rock_1", $"{ArtRoot}/Terrain/Decorations/Rocks/Rock1.png", new Vector3(-5.8f, -1.8f, 0f), "Entities", true, 0.32f);
-            PlaceStaticProp(envRoot.transform, "Rock_2", $"{ArtRoot}/Terrain/Decorations/Rocks/Rock2.png", new Vector3(5.6f, -2.2f, 0f), "Entities", true, 0.32f);
-            PlaceStaticProp(envRoot.transform, "Rock_3", $"{ArtRoot}/Terrain/Decorations/Rocks/Rock3.png", new Vector3(1.5f, -5.2f, 0f), "Entities", true, 0.30f);
-
-            // Drifting Ambient Clouds
+            // Drifting Clouds across the open world
             GameObject cloudsRoot = new GameObject("AmbientClouds");
-            CreateCloud(cloudsRoot.transform, "Cloud_1", $"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_01.png", new Vector3(-10f, 7.2f, 0f), 0.38f);
-            CreateCloud(cloudsRoot.transform, "Cloud_2", $"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_02.png", new Vector3(4f, 8.8f, 0f), 0.28f);
-            CreateCloud(cloudsRoot.transform, "Cloud_3", $"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_03.png", new Vector3(14f, -9.2f, 0f), 0.34f);
+            for (int i = 0; i < 10; i++)
+            {
+                int clIdx = (i % 6) + 1;
+                float cx = -45f + i * 10f;
+                float cy = -32f + ((i * 19) % 66);
+                CreateCloud(cloudsRoot.transform, $"Cloud_{i}", $"{ArtRoot}/Terrain/Decorations/Clouds/Clouds_0{clIdx}.png", new Vector3(cx, cy, 0f), 0.25f + (i % 3) * 0.10f);
+            }
 
-            // --- Player Instance ---
+            // =================================================================
+            // ZONE 1: BLUE BASTION SANCTUARY (CENTER HUB — SAFE ZONE!)
+            // =================================================================
+            GameObject envRoot = new GameObject("WorldProps");
+
+            PlaceStaticProp(envRoot.transform, "Blue_Castle", $"{ArtRoot}/Buildings/Blue Buildings/Castle.png", new Vector3(-7.5f, 6.8f, 0f), "Entities", true, 1.9f);
+            PlaceStaticProp(envRoot.transform, "Blue_Tower_NW", $"{ArtRoot}/Buildings/Blue Buildings/Tower.png", new Vector3(-11.5f, 6.4f, 0f), "Entities", true, 0.9f);
+            PlaceStaticProp(envRoot.transform, "Blue_MarketHouse", $"{ArtRoot}/Buildings/Blue Buildings/House1.png", new Vector3(-8.5f, 1.8f, 0f), "Entities", true, 0.95f);
+            PlaceStaticProp(envRoot.transform, "Blue_Monastery", $"{ArtRoot}/Buildings/Blue Buildings/Monastery.png", new Vector3(9.0f, 5.2f, 0f), "Entities", true, 1.25f);
+            PlaceStaticProp(envRoot.transform, "Blue_Tower_NE", $"{ArtRoot}/Buildings/Blue Buildings/Tower.png", new Vector3(13.2f, 5.8f, 0f), "Entities", true, 0.9f);
+            PlaceStaticProp(envRoot.transform, "Blue_Barracks", $"{ArtRoot}/Buildings/Blue Buildings/Barracks.png", new Vector3(-11.2f, -5.8f, 0f), "Entities", true, 1.15f);
+            PlaceStaticProp(envRoot.transform, "Blue_House_SE", $"{ArtRoot}/Buildings/Blue Buildings/House2.png", new Vector3(10.5f, -5.6f, 0f), "Entities", true, 0.95f);
+
+            PlaceAnimatedProp(envRoot.transform, "Hub_Campfire", $"{ArtRoot}/Particle FX/Fire_01.png", anims.Fire1, new Vector3(-4.2f, 1.2f, 0f), "Entities", 0, true, 0.3f);
+            PlaceAnimatedProp(envRoot.transform, "Hub_Sheep_1", $"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", anims.Sheep, new Vector3(6.5f, -3.5f, 0f), "Entities", 0, true, 0.25f);
+            PlaceAnimatedProp(envRoot.transform, "Hub_Sheep_2", $"{ArtRoot}/Terrain/Resources/Meat/Sheep/Sheep_Idle.png", anims.Sheep, new Vector3(-6.8f, -5.2f, 0f), "Entities", 0, true, 0.25f);
+
+            // Friendly NPC 1: Merchant Barnaby (Shop!)
+            GameObject merchantGo = PlaceAnimatedProp(envRoot.transform, "NPC_MerchantBarnaby", $"{ArtRoot}/Units/Blue Units/Pawn/Pawn_Idle Gold.png", anims.BlueMerchant, new Vector3(-6.2f, 1.2f, 0f), "Entities", 0, true, 0.38f);
+            merchantGo.AddComponent<WorldNpcInteractable>().Configure(NpcRole.MerchantShop, "Merchant Barnaby", "[F] OPEN SHOP", 2.9f);
+
+            // Friendly NPC 2: Elder Cleric (Free Sanctuary Heal!)
+            GameObject healerGo = PlaceAnimatedProp(envRoot.transform, "NPC_ElderCleric", $"{ArtRoot}/Units/Blue Units/Monk/Idle.png", anims.BlueHealer, new Vector3(7.4f, 3.2f, 0f), "Entities", 0, true, 0.38f);
+            healerGo.AddComponent<WorldNpcInteractable>().Configure(NpcRole.SanctuaryHealer, "Elder Cleric", "[F] SANCTUARY HEAL", 2.9f, prefabs.FxHealAura);
+
+            // Secret Easter Egg: Floating Rubber Duck in the SE Cove!
+            GameObject duckGo = PlaceAnimatedProp(envRoot.transform, "Secret_RubberDuck", $"{ArtRoot}/Terrain/Decorations/Rubber Duck/Rubber duck.png", anims.RubberDuck, new Vector3(15.6f, -9.8f, 0f), "WaterFoam", 4, false, 0f);
+            duckGo.transform.localScale = Vector3.one * 1.45f;
+            duckGo.AddComponent<WorldNpcInteractable>().Configure(NpcRole.SecretDuckShrine, "Mysterious Sea Duck", "[F] CLAIM SECRET RELIC", 3.4f, null, items.LuckyDuckCharm);
+
+            // Hub perimeter bushes & decorative trees
+            PlaceAnimatedProp(envRoot.transform, "Hub_Tree1", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree1.png", anims.Tree1, new Vector3(-14.2f, 7.6f, 0f), "Entities", 0, true, 0.45f);
+            PlaceAnimatedProp(envRoot.transform, "Hub_Tree2", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree2.png", anims.Tree2, new Vector3(14.0f, 8.2f, 0f), "Entities", 0, true, 0.45f);
+            PlaceAnimatedProp(envRoot.transform, "Hub_Bush1", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe1.png", anims.Bush1, new Vector3(-4.5f, -7.8f, 0f), "Entities", 0, true, 0f);
+            PlaceAnimatedProp(envRoot.transform, "Hub_Bush2", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe2.png", anims.Bush2, new Vector3(4.5f, -7.8f, 0f), "Entities", 0, true, 0f);
+
+            // =================================================================
+            // ZONE 2: EMERALD TIMBERWOODS (EAST — YELLOW BANDITS + CHOPPABLE TREES)
+            // =================================================================
+            PlaceStaticProp(envRoot.transform, "Yellow_Barracks", $"{ArtRoot}/Buildings/Yellow Buildings/Barracks.png", new Vector3(38.5f, 5.5f, 0f), "Entities", true, 1.15f);
+            PlaceStaticProp(envRoot.transform, "Yellow_Archery", $"{ArtRoot}/Buildings/Yellow Buildings/Archery.png", new Vector3(41.5f, -4.8f, 0f), "Entities", true, 1.15f);
+            PlaceStaticProp(envRoot.transform, "Yellow_House1", $"{ArtRoot}/Buildings/Yellow Buildings/House1.png", new Vector3(32.0f, 7.8f, 0f), "Entities", true, 0.95f);
+            PlaceAnimatedProp(envRoot.transform, "East_Campfire", $"{ArtRoot}/Particle FX/Fire_01.png", anims.Fire1, new Vector3(35.5f, 1.2f, 0f), "Entities", 0, true, 0.3f);
+
+            Sprite stump1 = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Wood/Trees/Stump 1.png");
+            Sprite stump2 = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/Terrain/Resources/Wood/Trees/Stump 2.png");
+            Vector3[] chopTrees =
+            {
+                new Vector3(25.5f, 7.5f, 0), new Vector3(28.0f, 4.2f, 0), new Vector3(26.2f, -6.5f, 0),
+                new Vector3(30.5f, -8.5f, 0), new Vector3(34.5f, -9.2f, 0), new Vector3(43.2f, 7.2f, 0),
+                new Vector3(43.8f, 1.2f, 0), new Vector3(36.2f, 9.2f, 0), new Vector3(29.0f, -3.5f, 0)
+            };
+            for (int i = 0; i < chopTrees.Length; i++)
+            {
+                bool t1 = i % 2 == 0;
+                GameObject tr = PlaceAnimatedProp(envRoot.transform, $"ChopTree_{i + 1}",
+                    t1 ? $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree1.png" : $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree2.png",
+                    t1 ? anims.Tree1 : anims.Tree2, chopTrees[i], "Entities", 0, true, 0.55f);
+                tr.AddComponent<ResourceNode>().Configure(ResourceNodeKind.TimberTree, 3, t1 ? stump1 : stump2, items.OakTimber, 2, 0, prefabs.FxDustDash);
+            }
+
+            // =================================================================
+            // ZONE 3: SUNLIT GOLDFIELDS (WEST — RED RAIDERS + MINABLE GOLD VEINS)
+            // =================================================================
+            PlaceStaticProp(envRoot.transform, "Red_Barracks", $"{ArtRoot}/Buildings/Red Buildings/Barracks.png", new Vector3(-39.0f, 5.2f, 0f), "Entities", true, 1.15f);
+            PlaceStaticProp(envRoot.transform, "Red_Tower", $"{ArtRoot}/Buildings/Red Buildings/Tower.png", new Vector3(-42.5f, -4.5f, 0f), "Entities", true, 0.9f);
+            PlaceStaticProp(envRoot.transform, "Red_House", $"{ArtRoot}/Buildings/Red Buildings/House2.png", new Vector3(-31.5f, 7.6f, 0f), "Entities", true, 0.95f);
+            PlaceAnimatedProp(envRoot.transform, "West_Campfire", $"{ArtRoot}/Particle FX/Fire_02.png", anims.Fire2, new Vector3(-35.0f, 0.8f, 0f), "Entities", 0, true, 0.3f);
+
+            Vector3[] goldVeins =
+            {
+                new Vector3(-25.5f, 7.2f, 0), new Vector3(-28.0f, -7.2f, 0), new Vector3(-32.5f, -9.0f, 0),
+                new Vector3(-38.0f, -8.2f, 0), new Vector3(-43.2f, 2.5f, 0), new Vector3(-43.0f, 8.2f, 0),
+                new Vector3(-27.2f, 3.0f, 0), new Vector3(-33.8f, -3.5f, 0)
+            };
+            for (int i = 0; i < goldVeins.Length; i++)
+            {
+                int gNum = (i % 6) + 1;
+                GameObject gv = PlaceStaticProp(envRoot.transform, $"GoldVein_{i + 1}",
+                    $"{ArtRoot}/Terrain/Resources/Gold/Gold Stones/Gold Stone {gNum}.png", goldVeins[i], "Entities", true, 0.62f);
+                gv.AddComponent<ResourceNode>().Configure(ResourceNodeKind.GoldVein, 3, null, items.GoldOre, 1, 10, prefabs.FxHitExplosion);
+            }
+
+            // =================================================================
+            // ZONE 4: VIOLET SANCTUARY (NORTH — PURPLE CULT & CLERICS)
+            // =================================================================
+            PlaceStaticProp(envRoot.transform, "Purple_Monastery", $"{ArtRoot}/Buildings/Purple Buildings/Monastery.png", new Vector3(0f, 31.8f, 0f), "Entities", true, 1.35f);
+            PlaceStaticProp(envRoot.transform, "Purple_Tower_W", $"{ArtRoot}/Buildings/Purple Buildings/Tower.png", new Vector3(-11.5f, 30.5f, 0f), "Entities", true, 0.9f);
+            PlaceStaticProp(envRoot.transform, "Purple_Tower_E", $"{ArtRoot}/Buildings/Purple Buildings/Tower.png", new Vector3(11.5f, 30.5f, 0f), "Entities", true, 0.9f);
+            PlaceAnimatedProp(envRoot.transform, "North_Brazier_L", $"{ArtRoot}/Particle FX/Fire_02.png", anims.Fire2, new Vector3(-4.5f, 27.5f, 0f), "Entities", 0, true, 0.3f);
+            PlaceAnimatedProp(envRoot.transform, "North_Brazier_R", $"{ArtRoot}/Particle FX/Fire_02.png", anims.Fire2, new Vector3(4.5f, 27.5f, 0f), "Entities", 0, true, 0.3f);
+
+            PlaceAnimatedProp(envRoot.transform, "North_Tree_1", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree3.png", anims.Tree3, new Vector3(-14.5f, 24.5f, 0f), "Entities", 0, true, 0.45f);
+            PlaceAnimatedProp(envRoot.transform, "North_Tree_2", $"{ArtRoot}/Terrain/Resources/Wood/Trees/Tree4.png", anims.Tree4, new Vector3(14.5f, 24.5f, 0f), "Entities", 0, true, 0.45f);
+            PlaceAnimatedProp(envRoot.transform, "North_Bush_1", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe3.png", anims.Bush3, new Vector3(-10.5f, 20.5f, 0f), "Entities", 0, true, 0f);
+            PlaceAnimatedProp(envRoot.transform, "North_Bush_2", $"{ArtRoot}/Terrain/Decorations/Bushes/Bushe3.png", anims.Bush3, new Vector3(10.5f, 20.5f, 0f), "Entities", 0, true, 0f);
+
+            // =================================================================
+            // ZONE 5: OBSIDIAN CITADEL (SOUTH — BLACK LANCER WORLD BOSS!)
+            // =================================================================
+            PlaceStaticProp(envRoot.transform, "Black_Castle", $"{ArtRoot}/Buildings/Black Buildings/Castle.png", new Vector3(0f, -31.8f, 0f), "Entities", true, 1.95f);
+            PlaceStaticProp(envRoot.transform, "Black_Tower_W", $"{ArtRoot}/Buildings/Black Buildings/Tower.png", new Vector3(-12.5f, -30.5f, 0f), "Entities", true, 0.9f);
+            PlaceStaticProp(envRoot.transform, "Black_Tower_E", $"{ArtRoot}/Buildings/Black Buildings/Tower.png", new Vector3(12.5f, -30.5f, 0f), "Entities", true, 0.9f);
+            PlaceStaticProp(envRoot.transform, "Black_Barracks_W", $"{ArtRoot}/Buildings/Black Buildings/Barracks.png", new Vector3(-14.5f, -22.5f, 0f), "Entities", true, 1.15f);
+            PlaceStaticProp(envRoot.transform, "Black_Archery_E", $"{ArtRoot}/Buildings/Black Buildings/Archery.png", new Vector3(14.5f, -22.5f, 0f), "Entities", true, 1.15f);
+            PlaceAnimatedProp(envRoot.transform, "Boss_Fire_L", $"{ArtRoot}/Particle FX/Fire_03.png", anims.Fire3, new Vector3(-5.8f, -28.0f, 0f), "Entities", 0, true, 0.3f);
+            PlaceAnimatedProp(envRoot.transform, "Boss_Fire_R", $"{ArtRoot}/Particle FX/Fire_03.png", anims.Fire3, new Vector3(5.8f, -28.0f, 0f), "Entities", 0, true, 0.3f);
+            PlaceStaticProp(envRoot.transform, "Obsidian_Rock1", $"{ArtRoot}/Terrain/Decorations/Rocks/Rock3.png", new Vector3(-8.5f, -21.5f, 0f), "Entities", true, 0.35f);
+            PlaceStaticProp(envRoot.transform, "Obsidian_Rock2", $"{ArtRoot}/Terrain/Decorations/Rocks/Rock4.png", new Vector3(8.5f, -21.5f, 0f), "Entities", true, 0.35f);
+
+            // =================================================================
+            // SPAWN OPEN-WORLD ENEMY CAMPS (4 STRONGHOLDS!)
+            // =================================================================
+            GameObject enemiesRoot = new GameObject("WorldEnemies");
+
+            EnemyBase SpawnAt(GameObject prefab, Vector3 pos)
+            {
+                GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                go.transform.SetParent(enemiesRoot.transform);
+                go.transform.position = pos;
+                return go.GetComponent<EnemyBase>();
+            }
+
+            // Camp 1: Emerald Timberwoods (East)
+            var campEast = new WorldCampDefinition { campId = "camp_east", campTitle = "Emerald Timberwoods Outpost", center = new Vector2(34f, 0f), isMainObjective = true };
+            campEast.campEnemies.Add(SpawnAt(prefabs.YellowWarrior, new Vector3(31.5f, 2.2f, 0)));
+            campEast.campEnemies.Add(SpawnAt(prefabs.YellowWarrior, new Vector3(33.5f, -2.5f, 0)));
+            campEast.campEnemies.Add(SpawnAt(prefabs.YellowArcher, new Vector3(37.5f, 2.8f, 0)));
+            campEast.campEnemies.Add(SpawnAt(prefabs.YellowArcher, new Vector3(38.0f, -3.5f, 0)));
+            campEast.leaderEnemy = SpawnAt(prefabs.YellowCaptain, new Vector3(36.0f, 0.2f, 0));
+            campEast.campEnemies.Add(campEast.leaderEnemy);
+
+            // Camp 2: Sunlit Goldfields (West)
+            var campWest = new WorldCampDefinition { campId = "camp_west", campTitle = "Sunlit Goldfields Camp", center = new Vector2(-34f, 0f), isMainObjective = true };
+            campWest.campEnemies.Add(SpawnAt(prefabs.RedWarrior, new Vector3(-31.0f, 2.5f, 0)));
+            campWest.campEnemies.Add(SpawnAt(prefabs.RedWarrior, new Vector3(-33.0f, -2.8f, 0)));
+            campWest.campEnemies.Add(SpawnAt(prefabs.RedArcher, new Vector3(-37.2f, 3.2f, 0)));
+            campWest.campEnemies.Add(SpawnAt(prefabs.RedArcher, new Vector3(-37.8f, -3.5f, 0)));
+            campWest.leaderEnemy = SpawnAt(prefabs.RedCaptain, new Vector3(-36.2f, -0.2f, 0));
+            campWest.campEnemies.Add(campWest.leaderEnemy);
+
+            // Camp 3: Violet Sanctuary (North)
+            var campNorth = new WorldCampDefinition { campId = "camp_north", campTitle = "Violet Sanctuary Altar", center = new Vector2(0f, 26f), isMainObjective = true };
+            campNorth.campEnemies.Add(SpawnAt(prefabs.PurpleWarrior, new Vector3(-4.2f, 24.5f, 0)));
+            campNorth.campEnemies.Add(SpawnAt(prefabs.PurpleWarrior, new Vector3(4.2f, 24.5f, 0)));
+            campNorth.campEnemies.Add(SpawnAt(prefabs.PurpleArcher, new Vector3(-7.5f, 27.5f, 0)));
+            campNorth.campEnemies.Add(SpawnAt(prefabs.PurpleMonk, new Vector3(6.8f, 28.0f, 0)));
+            campNorth.leaderEnemy = SpawnAt(prefabs.PurpleBoss, new Vector3(0f, 27.8f, 0));
+            campNorth.campEnemies.Add(campNorth.leaderEnemy);
+
+            // Camp 4: Obsidian Citadel (South — World Boss!)
+            var campSouth = new WorldCampDefinition { campId = "camp_south", campTitle = "Obsidian Citadel", center = new Vector2(0f, -26f), isMainObjective = true };
+            campSouth.campEnemies.Add(SpawnAt(prefabs.BlackGuard, new Vector3(-5.5f, -23.5f, 0)));
+            campSouth.campEnemies.Add(SpawnAt(prefabs.BlackGuard, new Vector3(5.5f, -23.5f, 0)));
+            campSouth.campEnemies.Add(SpawnAt(prefabs.RedArcher, new Vector3(-9.5f, -26.2f, 0)));
+            campSouth.campEnemies.Add(SpawnAt(prefabs.PurpleMonk, new Vector3(9.5f, -26.2f, 0)));
+            campSouth.leaderEnemy = SpawnAt(prefabs.BlackLancerBoss, new Vector3(0f, -26.8f, 0));
+            campSouth.campEnemies.Add(campSouth.leaderEnemy);
+
+            // --- Player Instance in Center Hub Courtyard ---
             GameObject playerObj = (GameObject)PrefabUtility.InstantiatePrefab(prefabs.PlayerWarrior);
-            playerObj.transform.position = new Vector3(0f, 0.5f, 0f);
+            playerObj.transform.position = new Vector3(0f, -0.5f, 0f);
             camRig.SetTarget(playerObj.transform);
 
-            // --- Core Managers ---
+            // --- Core Managers + Inventory + OpenWorldDirector ---
             GameObject sysRoot = new GameObject("GameSystems");
             sysRoot.AddComponent<GameManager>();
             sysRoot.AddComponent<HitStopManager>();
+            sysRoot.AddComponent<InventorySystem>().ConfigureCatalog(items.IronBlade, items.RoastMeat, items.ShopStock);
+
+            var zones = new List<WorldZoneInfo>
+            {
+                new WorldZoneInfo { zoneId = "hub", displayName = "Blue Bastion Sanctuary", subtitle = "Safe Hub · Shop & Healer", worldBounds = new Rect(-17, -11, 34, 22), themeColor = new Color(0.65f, 0.90f, 1f), isSafeZone = true },
+                new WorldZoneInfo { zoneId = "east", displayName = "Emerald Timberwoods", subtitle = "Danger Lv.1 · Chop Trees & Bandits", worldBounds = new Rect(17, -14, 34, 28), themeColor = new Color(0.65f, 1f, 0.55f) },
+                new WorldZoneInfo { zoneId = "west", displayName = "Sunlit Goldfields", subtitle = "Danger Lv.2 · Mine Gold & Raiders", worldBounds = new Rect(-50, -14, 33, 28), themeColor = new Color(1f, 0.88f, 0.42f) },
+                new WorldZoneInfo { zoneId = "north", displayName = "Violet Sanctuary", subtitle = "Danger Lv.3 · Mystic Cult & Clerics", worldBounds = new Rect(-22, 11, 44, 29), themeColor = new Color(0.86f, 0.65f, 1f) },
+                new WorldZoneInfo { zoneId = "south", displayName = "Obsidian Citadel", subtitle = "Danger Lv.4 · World Boss Keep", worldBounds = new Rect(-24, -40, 48, 29), themeColor = new Color(1f, 0.48f, 0.45f) }
+            };
+            sysRoot.AddComponent<OpenWorldDirector>().ConfigureWorld(zones, new List<WorldCampDefinition> { campEast, campWest, campNorth, campSouth });
 
             AudioManager audioMgr = sysRoot.AddComponent<AudioManager>();
             audioMgr.ConfigureClips(
@@ -1267,32 +1389,8 @@ namespace TinySwordsARPG.EditorTools
                 LoadAudio("Assets/Audio/SFX/SFX_UIClick.wav")
             );
 
-            // Spawn Points around the island perimeter
-            GameObject spawnRoot = new GameObject("EnemySpawnPoints");
-            Vector3[] spawnCoords =
-            {
-                new Vector3(-10.5f, -5.2f, 0f),
-                new Vector3(10.5f, -5.2f, 0f),
-                new Vector3(-10.8f, 1.5f, 0f),
-                new Vector3(10.8f, 1.5f, 0f),
-                new Vector3(0f, -6.2f, 0f),
-                new Vector3(-5.5f, -5.8f, 0f)
-            };
-            Transform[] spawnPoints = new Transform[spawnCoords.Length];
-            for (int i = 0; i < spawnCoords.Length; i++)
-            {
-                GameObject pt = new GameObject($"SpawnPoint_{i + 1}");
-                pt.transform.SetParent(spawnRoot.transform);
-                pt.transform.position = spawnCoords[i];
-                spawnPoints[i] = pt.transform;
-            }
-
-            WaveSpawner spawner = sysRoot.AddComponent<WaveSpawner>();
-            spawner.Configure(prefabs.RedWarrior, prefabs.RedArcher, prefabs.PurpleMonk, prefabs.BlackLancerBoss, prefabs.FxHitExplosion, spawnPoints);
-
-            // --- Full Canvas UI & EventSystem ---
-            BuildUiCanvas();
-            BuildEventSystem();
+            // --- Build Upgraded HUD + Bag + Shop + Minimap + Shell UI ---
+            TinySwordsUiBuilder.BuildCompleteUiAndEventSystem();
 
             // Save Scene & Register in Build Settings
             string scenePath = "Assets/Scenes/MainGame.unity";
@@ -1311,16 +1409,7 @@ namespace TinySwordsARPG.EditorTools
             return tm;
         }
 
-        private static void CreateWallCollider(Transform parent, string name, Vector2 center, Vector2 size)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.position = center;
-            BoxCollider2D col = go.AddComponent<BoxCollider2D>();
-            col.size = size;
-        }
-
-        private static void PlaceStaticProp(Transform parent, string name, string spritePath, Vector3 pos, string sortingLayer, bool ySort, float colliderRadius)
+        private static GameObject PlaceStaticProp(Transform parent, string name, string spritePath, Vector3 pos, string sortingLayer, bool ySort, float colliderRadius)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -1328,20 +1417,17 @@ namespace TinySwordsARPG.EditorTools
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
             sr.sortingLayerName = sortingLayer;
-            if (ySort)
-            {
-                YSortRenderer ys = go.AddComponent<YSortRenderer>();
-                ys.Configure(0, 0f, true);
-            }
+            if (ySort) go.AddComponent<YSortRenderer>().Configure(0, 0f, true);
             if (colliderRadius > 0f)
             {
                 CircleCollider2D col = go.AddComponent<CircleCollider2D>();
                 col.radius = colliderRadius;
                 col.offset = new Vector2(0f, colliderRadius * 0.4f);
             }
+            return go;
         }
 
-        private static void PlaceAnimatedProp(Transform parent, string name, string sheetPath, AnimatorController ctrl, Vector3 pos, string sortingLayer, int order, bool ySort, float colliderRadius)
+        private static GameObject PlaceAnimatedProp(Transform parent, string name, string sheetPath, AnimatorController ctrl, Vector3 pos, string sortingLayer, int order, bool ySort, float colliderRadius)
         {
             GameObject go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -1350,19 +1436,15 @@ namespace TinySwordsARPG.EditorTools
             sr.sprite = LoadOrderedSprites(sheetPath).FirstOrDefault();
             sr.sortingLayerName = sortingLayer;
             sr.sortingOrder = order;
-            Animator anim = go.AddComponent<Animator>();
-            anim.runtimeAnimatorController = ctrl;
-            if (ySort)
-            {
-                YSortRenderer ys = go.AddComponent<YSortRenderer>();
-                ys.Configure(0, 0f, true);
-            }
+            go.AddComponent<Animator>().runtimeAnimatorController = ctrl;
+            if (ySort) go.AddComponent<YSortRenderer>().Configure(0, 0f, true);
             if (colliderRadius > 0f)
             {
                 CircleCollider2D col = go.AddComponent<CircleCollider2D>();
                 col.radius = colliderRadius;
                 col.offset = new Vector2(0f, colliderRadius * 0.35f);
             }
+            return go;
         }
 
         private static void CreateCloud(Transform parent, string name, string spritePath, Vector3 pos, float speed)
@@ -1373,374 +1455,10 @@ namespace TinySwordsARPG.EditorTools
             SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
             sr.sortingLayerName = "Clouds";
-            sr.color = new Color(1f, 1f, 1f, 0.58f);
-            AmbientCloud c = go.AddComponent<AmbientCloud>();
-            c.Configure(speed, -22f, 22f);
+            sr.color = new Color(1f, 1f, 1f, 0.52f);
+            go.AddComponent<AmbientCloud>().Configure(speed, -56f, 56f);
         }
 
         private static AudioClip LoadAudio(string path) => AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-
-        // =====================================================================
-        // 8. UI CANVAS (TINY SWORDS THEMED HUD + SHELL)
-        // =====================================================================
-        private static void BuildUiCanvas()
-        {
-            Font uiFont = GetEditorSafeFont();
-            Sprite paperSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_PaperPanel.png");
-            Sprite specialSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_SpecialPanel.png");
-            Sprite blueBtnSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_BlueButton.png");
-            Sprite redBtnSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_RedButton.png");
-            Sprite barFrameSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_BarFrame.png");
-            Sprite barRedSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_BarFill_Red.png");
-            Sprite barGoldSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_BarFill_Gold.png");
-            Sprite barBossSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_BarFill_Boss.png");
-            Sprite whiteSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{CompiledUiRoot}/UI_SolidWhite.png");
-            Sprite avatarSp = AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtRoot}/UI Elements/UI Elements/Human Avatars/Avatars_01.png");
-
-            GameObject canvasGo = new GameObject("GameCanvas");
-            Canvas canvas = canvasGo.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 100;
-
-            CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            // ---------------- HUD ROOT ----------------
-            GameObject hudRoot = CreateRect("HUD_Root", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-            // Top-Left Player Status Card
-            GameObject tlCard = CreateSlicedPanel("PlayerCard", hudRoot.transform, paperSp,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -24f), new Vector2(540f, 168f), new Vector2(0f, 1f));
-
-            // Avatar
-            GameObject avatarGo = CreateRect("Avatar", tlCard.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(74f, 2f), new Vector2(118f, 118f));
-            Image avatarImg = avatarGo.AddComponent<Image>();
-            avatarImg.sprite = avatarSp;
-            avatarImg.preserveAspect = true;
-
-            // Level badge
-            Text levelTxt = CreateText("LevelBadge", tlCard.transform, uiFont, "LV.1", 26, FontStyle.Bold,
-                new Color(0.18f, 0.28f, 0.45f), TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(146f, -34f), new Vector2(120f, 36f), false);
-
-            // HP Bar
-            GameObject hpFrame = CreateRect("HPBarFrame", tlCard.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(325f, -74f), new Vector2(360f, 44f));
-            Image hpFrameImg = hpFrame.AddComponent<Image>();
-            hpFrameImg.sprite = barFrameSp;
-            hpFrameImg.type = Image.Type.Sliced;
-
-            GameObject hpFillGo = CreateRect("HPFill", hpFrame.transform, new Vector2(0f, 0f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
-            RectTransform hpFillRt = hpFillGo.GetComponent<RectTransform>();
-            hpFillRt.offsetMin = new Vector2(18f, 10f);
-            hpFillRt.offsetMax = new Vector2(-18f, -10f);
-            Image hpFillImg = hpFillGo.AddComponent<Image>();
-            hpFillImg.sprite = barRedSp;
-            hpFillImg.type = Image.Type.Filled;
-            hpFillImg.fillMethod = Image.FillMethod.Horizontal;
-            hpFillImg.fillOrigin = 0;
-
-            Text hpValTxt = CreateText("HPValue", hpFrame.transform, uiFont, "130 / 130", 22, FontStyle.Bold,
-                Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, true);
-
-            // XP Bar
-            GameObject xpBg = CreateRect("XPBarBg", tlCard.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(325f, -118f), new Vector2(356f, 22f));
-            Image xpBgImg = xpBg.AddComponent<Image>();
-            xpBgImg.sprite = whiteSp;
-            xpBgImg.color = new Color(0.16f, 0.14f, 0.20f, 0.9f);
-
-            GameObject xpFillGo = CreateRect("XPFill", xpBg.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            RectTransform xpFillRt = xpFillGo.GetComponent<RectTransform>();
-            xpFillRt.offsetMin = new Vector2(3f, 3f);
-            xpFillRt.offsetMax = new Vector2(-3f, -3f);
-            Image xpFillImg = xpFillGo.AddComponent<Image>();
-            xpFillImg.sprite = barGoldSp;
-            xpFillImg.type = Image.Type.Filled;
-            xpFillImg.fillMethod = Image.FillMethod.Horizontal;
-            xpFillImg.fillAmount = 0f;
-
-            // Skill Cooldown Cards (Bottom-Left)
-            var (dashOverlay, dashStatus) = CreateSkillBadge(hudRoot.transform, uiFont, blueBtnSp, whiteSp, "SPACE", "DASH", new Vector2(32f, 34f));
-            var (spinOverlay, spinStatus) = CreateSkillBadge(hudRoot.transform, uiFont, redBtnSp, whiteSp, "Q", "CLEAVE", new Vector2(162f, 34f));
-
-            // Top-Center Wave Objective & Boss HP Bar
-            GameObject tcPanel = CreateSlicedPanel("ObjectivePanel", hudRoot.transform, specialSp,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(540f, 74f), new Vector2(0.5f, 1f));
-            Text waveGoalTxt = CreateText("WaveGoalText", tcPanel.transform, uiFont, "WAVE 1/3   ·   DEFEAT ENEMIES: 5", 24, FontStyle.Bold,
-                new Color(0.18f, 0.14f, 0.12f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, false);
-
-            GameObject bossRoot = CreateRect("BossBarRoot", hudRoot.transform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -138f), new Vector2(640f, 76f));
-            Text bossNameTxt = CreateText("BossName", bossRoot.transform, uiFont, "BLACK LANCER COMMANDER", 24, FontStyle.Bold,
-                new Color(1f, 0.88f, 0.42f), TextAnchor.UpperCenter, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -14f), new Vector2(0f, 32f), true);
-            GameObject bossFrame = CreateRect("BossFrame", bossRoot.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(600f, 38f));
-            Image bossFrameImg = bossFrame.AddComponent<Image>();
-            bossFrameImg.sprite = barFrameSp;
-            bossFrameImg.type = Image.Type.Sliced;
-            GameObject bossFillGo = CreateRect("BossFill", bossFrame.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            bossFillGo.GetComponent<RectTransform>().offsetMin = new Vector2(18f, 9f);
-            bossFillGo.GetComponent<RectTransform>().offsetMax = new Vector2(-18f, -9f);
-            Image bossFillImg = bossFillGo.AddComponent<Image>();
-            bossFillImg.sprite = barBossSp;
-            bossFillImg.type = Image.Type.Filled;
-            bossFillImg.fillMethod = Image.FillMethod.Horizontal;
-
-            // Top-Right Score & Gold + Combo
-            GameObject trCard = CreateSlicedPanel("ScoreCard", hudRoot.transform, paperSp,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -24f), new Vector2(310f, 118f), new Vector2(1f, 1f));
-            Text goldTxt = CreateText("GoldText", trCard.transform, uiFont, "GOLD  0", 26, FontStyle.Bold,
-                new Color(0.68f, 0.42f, 0.04f), TextAnchor.MiddleRight, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -38f), new Vector2(-40f, 38f), false);
-            Text scoreTxt = CreateText("ScoreText", trCard.transform, uiFont, "SCORE  0", 24, FontStyle.Bold,
-                new Color(0.20f, 0.18f, 0.24f), TextAnchor.MiddleRight, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -78f), new Vector2(-40f, 36f), false);
-
-            GameObject comboRoot = CreateRect("ComboBadge", hudRoot.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-185f, -172f), new Vector2(260f, 52f));
-            Text comboTxt = CreateText("ComboText", comboRoot.transform, uiFont, "3x COMBO!", 34, FontStyle.Bold,
-                new Color(1f, 0.86f, 0.25f), TextAnchor.MiddleRight, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, true);
-
-            // Bottom-Center Controls Hint Bar
-            GameObject hintBar = CreateRect("ControlsHint", hudRoot.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1060f, 40f));
-            Image hintBg = hintBar.AddComponent<Image>();
-            hintBg.sprite = whiteSp;
-            hintBg.color = new Color(0.08f, 0.12f, 0.18f, 0.68f);
-            CreateText("HintLabel", hintBar.transform, uiFont,
-                "WASD Move   ·   LMB / J Sword Combo   ·   RMB / K Shield & Parry   ·   SPACE Dash   ·   Q Whirlwind   ·   ESC Pause",
-                20, FontStyle.Bold, new Color(0.92f, 0.94f, 0.96f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, false);
-
-            // ---------------- TITLE OVERLAY ----------------
-            GameObject titlePanel = CreateRect("TitlePanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image titleScrim = titlePanel.AddComponent<Image>();
-            titleScrim.sprite = whiteSp;
-            titleScrim.color = new Color(0.06f, 0.11f, 0.17f, 0.42f);
-
-            GameObject titleCard = CreateSlicedPanel("TitleBanner", titlePanel.transform, specialSp,
-                new Vector2(0.5f, 0.66f), new Vector2(0.5f, 0.66f), Vector2.zero, new Vector2(860f, 230f), new Vector2(0.5f, 0.5f));
-            CreateText("GameTitle", titleCard.transform, uiFont, "TINY SWORDS", 74, FontStyle.Bold,
-                new Color(0.16f, 0.24f, 0.40f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.62f), new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(780f, 96f), false);
-            CreateText("GameSubtitle", titleCard.transform, uiFont, "BASTION BLADE  ·  2D ARPG DEMO", 28, FontStyle.Bold,
-                new Color(0.54f, 0.28f, 0.14f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.26f), new Vector2(0.5f, 0.26f), Vector2.zero, new Vector2(740f, 44f), false);
-
-            Button startBtn = CreateStyledButton("StartButton", titlePanel.transform, blueBtnSp, uiFont, "START ADVENTURE",
-                new Vector2(0.5f, 0.36f), new Vector2(360f, 86f), 30);
-            Button titleSetBtn = CreateStyledButton("TitleSettingsButton", titlePanel.transform, paperSp, uiFont, "AUDIO SETTINGS",
-                new Vector2(0.5f, 0.24f), new Vector2(300f, 68f), 24, new Color(0.18f, 0.16f, 0.14f));
-            Text promptTxt = CreateText("TitlePrompt", titlePanel.transform, uiFont, "PRESS SPACE OR CLICK TO DEFEND THE ISLAND", 22, FontStyle.Bold,
-                new Color(0.95f, 0.94f, 0.88f, 0.85f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.14f), new Vector2(0.5f, 0.14f), Vector2.zero, new Vector2(780f, 40f), true);
-
-            // ---------------- PAUSE OVERLAY ----------------
-            GameObject pausePanel = CreateRect("PausePanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image pauseScrim = pausePanel.AddComponent<Image>();
-            pauseScrim.sprite = whiteSp;
-            pauseScrim.color = new Color(0.06f, 0.09f, 0.14f, 0.70f);
-
-            GameObject pauseBox = CreateSlicedPanel("PauseCard", pausePanel.transform, paperSp,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(520f, 510f), new Vector2(0.5f, 0.5f));
-            CreateText("PauseTitle", pauseBox.transform, uiFont, "PAUSED", 46, FontStyle.Bold,
-                new Color(0.16f, 0.20f, 0.30f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.85f), new Vector2(0.5f, 0.85f), Vector2.zero, new Vector2(400f, 60f), false);
-
-            Button resumeBtn = CreateStyledButton("ResumeBtn", pauseBox.transform, blueBtnSp, uiFont, "RESUME", new Vector2(0.5f, 0.65f), new Vector2(320f, 74f), 28);
-            Button pauseSetBtn = CreateStyledButton("PauseSettingsBtn", pauseBox.transform, specialSp, uiFont, "SETTINGS", new Vector2(0.5f, 0.48f), new Vector2(320f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
-            Button pauseRestartBtn = CreateStyledButton("PauseRestartBtn", pauseBox.transform, specialSp, uiFont, "RESTART RUN", new Vector2(0.5f, 0.32f), new Vector2(320f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
-            Button pauseTitleBtn = CreateStyledButton("PauseTitleBtn", pauseBox.transform, redBtnSp, uiFont, "TITLE SCREEN", new Vector2(0.5f, 0.16f), new Vector2(320f, 70f), 26);
-
-            // ---------------- SETTINGS OVERLAY ----------------
-            GameObject settingsPanel = CreateRect("SettingsPanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image setScrim = settingsPanel.AddComponent<Image>();
-            setScrim.sprite = whiteSp;
-            setScrim.color = new Color(0.06f, 0.09f, 0.14f, 0.72f);
-
-            GameObject setBox = CreateSlicedPanel("SettingsCard", settingsPanel.transform, paperSp,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 440f), new Vector2(0.5f, 0.5f));
-            CreateText("SettingsTitle", setBox.transform, uiFont, "AUDIO SETTINGS", 40, FontStyle.Bold,
-                new Color(0.16f, 0.20f, 0.30f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.84f), new Vector2(0.5f, 0.84f), Vector2.zero, new Vector2(460f, 54f), false);
-
-            var (musicSlider, musicValTxt) = CreateVolumeSlider(setBox.transform, uiFont, whiteSp, blueBtnSp, "MUSIC VOLUME", new Vector2(0f, 45f));
-            var (sfxSlider, sfxValTxt) = CreateVolumeSlider(setBox.transform, uiFont, whiteSp, redBtnSp, "SFX VOLUME", new Vector2(0f, -45f));
-            Button setBackBtn = CreateStyledButton("SettingsBackBtn", setBox.transform, blueBtnSp, uiFont, "BACK", new Vector2(0.5f, 0.16f), new Vector2(260f, 72f), 28);
-
-            // ---------------- END SCREEN OVERLAY ----------------
-            GameObject endPanel = CreateRect("EndPanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image endScrim = endPanel.AddComponent<Image>();
-            endScrim.sprite = whiteSp;
-            endScrim.color = new Color(0.05f, 0.08f, 0.13f, 0.76f);
-
-            GameObject endBox = CreateSlicedPanel("EndCard", endPanel.transform, specialSp,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 540f), new Vector2(0.5f, 0.5f));
-            Text endTitleTxt = CreateText("EndTitle", endBox.transform, uiFont, "VICTORY!", 48, FontStyle.Bold,
-                new Color(1f, 0.88f, 0.35f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.82f), new Vector2(0.5f, 0.82f), Vector2.zero, new Vector2(660f, 70f), true);
-            Text endStatsTxt = CreateText("EndStats", endBox.transform, uiFont, "SCORE: 0", 28, FontStyle.Bold,
-                new Color(0.18f, 0.15f, 0.14f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.50f), new Vector2(0.5f, 0.50f), Vector2.zero, new Vector2(620f, 220f), false);
-
-            Button endRestartBtn = CreateStyledButton("EndRestartBtn", endBox.transform, blueBtnSp, uiFont, "PLAY AGAIN", new Vector2(0.30f, 0.16f), new Vector2(260f, 78f), 28);
-            Button endTitleBtn = CreateStyledButton("EndTitleBtn", endBox.transform, redBtnSp, uiFont, "TITLE SCREEN", new Vector2(0.70f, 0.16f), new Vector2(260f, 78f), 26);
-
-            // ---------------- MILESTONE TOAST, FLASH & FADE ----------------
-            GameObject toastRoot = CreateSlicedPanel("MilestoneToast", canvasGo.transform, specialSp,
-                new Vector2(0.5f, 0.74f), new Vector2(0.5f, 0.74f), Vector2.zero, new Vector2(780f, 94f), new Vector2(0.5f, 0.5f));
-            Text toastTxt = CreateText("ToastText", toastRoot.transform, uiFont, "WAVE 1", 34, FontStyle.Bold,
-                Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, true);
-
-            GameObject flashGo = CreateRect("ScreenFlashOverlay", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image flashImg = flashGo.AddComponent<Image>();
-            flashImg.sprite = whiteSp;
-            flashImg.color = new Color(1f, 0.9f, 0.4f, 0f);
-            flashImg.raycastTarget = false;
-            flashGo.SetActive(false);
-
-            GameObject fadeGo = CreateRect("TransitionFadeOverlay", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image fadeImg = fadeGo.AddComponent<Image>();
-            fadeImg.sprite = whiteSp;
-            fadeImg.color = new Color(0.08f, 0.12f, 0.18f, 0f);
-            fadeImg.raycastTarget = false;
-            fadeGo.SetActive(false);
-
-            // Bind HUD & Shell scripts
-            GameHUD hud = canvasGo.AddComponent<GameHUD>();
-            hud.BindReferences(hudRoot, hpFillImg, hpValTxt, xpFillImg, levelTxt,
-                dashOverlay, dashStatus, spinOverlay, spinStatus,
-                waveGoalTxt, bossRoot, bossNameTxt, bossFillImg,
-                goldTxt, scoreTxt, comboRoot, comboTxt);
-
-            GameShellUI shell = canvasGo.AddComponent<GameShellUI>();
-            shell.BindReferences(titlePanel, promptTxt, pausePanel, settingsPanel, endPanel,
-                endTitleTxt, endStatsTxt, toastRoot, toastTxt, flashImg, fadeImg,
-                musicSlider, sfxSlider, musicValTxt, sfxValTxt,
-                startBtn, titleSetBtn, resumeBtn, pauseSetBtn, pauseRestartBtn, pauseTitleBtn, setBackBtn,
-                endRestartBtn, endTitleBtn);
-        }
-
-        private static (Image cdOverlay, Text statusTxt) CreateSkillBadge(Transform parent, Font font, Sprite btnSp, Sprite whiteSp, string keyText, string nameText, Vector2 pos)
-        {
-            GameObject card = CreateSlicedPanel($"Skill_{nameText}", parent, btnSp,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), pos, new Vector2(114f, 114f), new Vector2(0f, 0f));
-
-            CreateText("Key", card.transform, font, keyText, 22, FontStyle.Bold,
-                new Color(1f, 0.93f, 0.52f), TextAnchor.UpperCenter, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -14f), new Vector2(0f, 34f), true);
-            CreateText("Name", card.transform, font, nameText, 18, FontStyle.Bold,
-                Color.white, TextAnchor.MiddleCenter, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, -4f), new Vector2(0f, 30f), true);
-
-            GameObject cdGo = CreateRect("CooldownMask", card.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            cdGo.GetComponent<RectTransform>().offsetMin = new Vector2(8f, 8f);
-            cdGo.GetComponent<RectTransform>().offsetMax = new Vector2(-8f, -8f);
-            Image cdImg = cdGo.AddComponent<Image>();
-            cdImg.sprite = whiteSp;
-            cdImg.color = new Color(0.06f, 0.08f, 0.14f, 0.72f);
-            cdImg.type = Image.Type.Filled;
-            cdImg.fillMethod = Image.FillMethod.Vertical;
-            cdImg.fillOrigin = 0;
-            cdImg.fillAmount = 0f;
-
-            Text status = CreateText("Status", card.transform, font, "READY", 16, FontStyle.Bold,
-                new Color(0.85f, 1f, 0.85f), TextAnchor.LowerCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 16f), new Vector2(0f, 28f), true);
-
-            return (cdImg, status);
-        }
-
-        private static (Slider slider, Text valueTxt) CreateVolumeSlider(Transform parent, Font font, Sprite whiteSp, Sprite fillSp, string label, Vector2 centerPos)
-        {
-            GameObject row = CreateRect($"Row_{label}", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), centerPos, new Vector2(500f, 64f));
-            CreateText("Label", row.transform, font, label, 24, FontStyle.Bold,
-                new Color(0.18f, 0.16f, 0.14f), TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0.75f, 1f), Vector2.zero, new Vector2(0f, 32f), false);
-            Text valTxt = CreateText("Value", row.transform, font, "80%", 24, FontStyle.Bold,
-                new Color(0.18f, 0.28f, 0.46f), TextAnchor.UpperRight, new Vector2(0.75f, 1f), new Vector2(1f, 1f), Vector2.zero, new Vector2(0f, 32f), false);
-
-            GameObject sliderGo = CreateRect("Slider", row.transform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 16f), new Vector2(0f, 26f));
-            Slider s = sliderGo.AddComponent<Slider>();
-            s.minValue = 0f;
-            s.maxValue = 1f;
-            s.value = 0.75f;
-
-            GameObject bg = CreateRect("Background", sliderGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image bgImg = bg.AddComponent<Image>();
-            bgImg.sprite = whiteSp;
-            bgImg.color = new Color(0.20f, 0.18f, 0.22f, 0.85f);
-
-            GameObject fillArea = CreateRect("FillArea", sliderGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            GameObject fill = CreateRect("Fill", fillArea.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Image fillImg = fill.AddComponent<Image>();
-            fillImg.sprite = fillSp;
-            fillImg.type = Image.Type.Sliced;
-
-            GameObject handleArea = CreateRect("HandleSlideArea", sliderGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            GameObject handle = CreateRect("Handle", handleArea.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30f, 36f));
-            Image handleImg = handle.AddComponent<Image>();
-            handleImg.sprite = whiteSp;
-            handleImg.color = new Color(1f, 0.94f, 0.78f, 1f);
-
-            s.fillRect = fill.GetComponent<RectTransform>();
-            s.handleRect = handle.GetComponent<RectTransform>();
-            s.targetGraphic = handleImg;
-            return (s, valTxt);
-        }
-
-        private static GameObject CreateRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            RectTransform rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = sizeDelta;
-            return go;
-        }
-
-        private static GameObject CreateSlicedPanel(string name, Transform parent, Sprite sp, Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta, Vector2 pivot)
-        {
-            GameObject go = CreateRect(name, parent, anchorMin, anchorMax, anchoredPos, sizeDelta);
-            go.GetComponent<RectTransform>().pivot = pivot;
-            Image img = go.AddComponent<Image>();
-            img.sprite = sp;
-            img.type = Image.Type.Sliced;
-            return go;
-        }
-
-        private static Button CreateStyledButton(string name, Transform parent, Sprite sp, Font font, string label, Vector2 anchor, Vector2 size, int fontSize, Color? textColor = null)
-        {
-            GameObject go = CreateSlicedPanel(name, parent, sp, anchor, anchor, Vector2.zero, size, new Vector2(0.5f, 0.5f));
-            Button btn = go.AddComponent<Button>();
-            ColorBlock cb = btn.colors;
-            cb.highlightedColor = new Color(1.08f, 1.08f, 1.08f, 1f);
-            cb.pressedColor = new Color(0.84f, 0.84f, 0.84f, 1f);
-            btn.colors = cb;
-
-            CreateText("Label", go.transform, font, label, fontSize, FontStyle.Bold,
-                textColor ?? Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, !textColor.HasValue);
-            return btn;
-        }
-
-        private static Text CreateText(string name, Transform parent, Font font, string content, int size, FontStyle style, Color color, TextAnchor align,
-            Vector2 anchorMin, Vector2 anchorMax, Vector2 anchoredPos, Vector2 sizeDelta, bool addOutline)
-        {
-            GameObject go = CreateRect(name, parent, anchorMin, anchorMax, anchoredPos, sizeDelta);
-            Text txt = go.AddComponent<Text>();
-            txt.font = font;
-            txt.text = content;
-            txt.fontSize = size;
-            txt.fontStyle = style;
-            txt.color = color;
-            txt.alignment = align;
-            txt.raycastTarget = false;
-            if (addOutline)
-            {
-                Outline o = go.AddComponent<Outline>();
-                o.effectColor = new Color(0.08f, 0.08f, 0.12f, 0.9f);
-                o.effectDistance = new Vector2(2f, -2f);
-            }
-            return txt;
-        }
-
-        private static Font GetEditorSafeFont()
-        {
-            Font f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (f == null) f = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            return f;
-        }
-
-        private static void BuildEventSystem()
-        {
-            GameObject es = new GameObject("EventSystem");
-            es.AddComponent<EventSystem>();
-            es.AddComponent<StandaloneInputModule>();
-        }
     }
 }
