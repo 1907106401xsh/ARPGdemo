@@ -61,11 +61,21 @@ namespace TinySwordsARPG.Combat
 
         public void IncreaseMaxHp(int bonusHp, bool healBonus = true)
         {
-            maxHp += bonusHp;
+            maxHp = Mathf.Max(1, maxHp + bonusHp);
             if (healBonus)
             {
                 CurrentHp = Mathf.Min(maxHp, CurrentHp + bonusHp);
             }
+            else
+            {
+                CurrentHp = Mathf.Min(maxHp, CurrentHp);
+            }
+            OnHealthChanged?.Invoke(CurrentHp, maxHp);
+        }
+
+        public void SetCurrentHp(int hp)
+        {
+            CurrentHp = Mathf.Clamp(hp, 1, maxHp);
             OnHealthChanged?.Invoke(CurrentHp, maxHp);
         }
 

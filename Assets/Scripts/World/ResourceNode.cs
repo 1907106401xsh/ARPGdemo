@@ -100,6 +100,8 @@ namespace TinySwordsARPG.World
                 InventorySystem.Instance.AddItem(dropItem, dropItemCount);
                 FloatingDamageText.Spawn(transform.position + new Vector3(0f, 0.9f, 0f),
                     $"+{dropItemCount} {dropItem.LocalizedName}", new Color(0.95f, 0.88f, 0.42f), 1.0f);
+                if (nodeKind == ResourceNodeKind.TimberTree) QuestSystem.Instance?.ReportProgress(QuestGoalKind.CollectWood, dropItemCount);
+                else if (nodeKind == ResourceNodeKind.GoldVein) QuestSystem.Instance?.ReportProgress(QuestGoalKind.CollectOre, dropItemCount);
             }
 
             if (bonusDirectGold > 0 && GameManager.Instance != null)

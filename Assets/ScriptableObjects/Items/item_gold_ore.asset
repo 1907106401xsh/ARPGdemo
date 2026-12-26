@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemId: item_gold_ore
   displayName: Gold Ore Nugget
-  description: Rich gold vein chunk mined in Sunlit Goldfields. High market value!
+  description: Rich gold vein chunk mined in Sunlit Goldfields. High value!
   category: 4
   rarity: 1
   icon: {fileID: 21300000, guid: ce62f9cc126fb3844b8536ac1b765720, type: 3}

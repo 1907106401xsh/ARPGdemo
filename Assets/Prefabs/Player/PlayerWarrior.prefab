@@ -220,6 +220,10 @@ MonoBehaviour:
   stats: {fileID: 11400000, guid: 1c713d47105948144950f0bece49247f, type: 2}
   spriteRenderer: {fileID: 0}
   animator: {fileID: 0}
+  warriorController: {fileID: 9100000, guid: b543eb5d83d21d142a2da86a365bba73, type: 2}
+  archerController: {fileID: 9100000, guid: 2c822b1aea15a994195e8064fd24d4b7, type: 2}
+  lancerController: {fileID: 9100000, guid: d2aed5352723cbb48ac1bc9f83023807, type: 2}
+  playerArrowPrefab: {fileID: 3492375839633842803, guid: eb0d05d126df9bb4ba167f0f89b6131d, type: 3}
   dashDustFxPrefab: {fileID: 7068778647434457131, guid: 9e7ed0d2f474ae44da316694d0c36a17, type: 3}
   hitFxPrefab: {fileID: 1139236843954180938, guid: 166bd02265da8a04f9517c502ab07cb4, type: 3}
   spinExplosionFxPrefab: {fileID: 7921466978071155498, guid: 49c090ea79752a940aa61ee3d4c70b5e, type: 3}

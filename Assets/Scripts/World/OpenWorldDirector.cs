@@ -51,6 +51,7 @@ namespace TinySwordsARPG.World
         public event Action<int, int, string> OnObjectiveProgressChanged;
         public event Action<EnemyBase> OnActiveBossChanged;
         public event Action<string> OnMilestoneBanner;
+        public event Action<string> OnCampCleared;
 
         private bool _victoryTriggered;
 
@@ -169,6 +170,8 @@ namespace TinySwordsARPG.World
                 RecalculateObjectives();
                 string campLocalized = L10n.Get(camp.campId, camp.campTitle);
                 OnMilestoneBanner?.Invoke(L10n.Format("banner_liberated_fmt", campLocalized));
+                OnCampCleared?.Invoke(camp.campId);
+                SaveSystem.Instance?.SaveGame(silent: true);
 
                 if (!_victoryTriggered && ClearedObjectives >= TotalObjectives && TotalObjectives > 0)
                 {
@@ -197,6 +200,65 @@ namespace TinySwordsARPG.World
                 ? L10n.Get("obj_all_cleared")
                 : L10n.Format("obj_progress_fmt", cleared, total);
             OnObjectiveProgressChanged?.Invoke(cleared, total, label);
+        }
+
+        public bool IsCampCleared(string campId)
+        {
+            foreach (var c in camps) if (c.campId == campId) return c.isCleared;
+            return false;
+        }
+
+        public List<string> GetClearedCampIds()
+        {
+            List<string> list = new List<string>();
+            foreach (var c in camps) if (c.isCleared) list.Add(c.campId);
+            return list;
+        }
+
+        public void RestoreClearedCamps(List<string> clearedIds)
+        {
+            if (clearedIds == null) return;
+            HashSet<string> set = new HashSet<string>(clearedIds);
+            foreach (var c in camps)
+            {
+                if (!set.Contains(c.campId)) continue;
+                c.isCleared = true;
+                foreach (var e in c.campEnemies)
+                {
+                    if (e != null) Destroy(e.gameObject);
+                }
+                c.campEnemies.Clear();
+                c.leaderEnemy = null;
+            }
+            RecalculateObjectives();
+        }
+
+        public bool CanFastTravelTo(string zoneId)
+        {
+            if (zoneId == "hub") return true;
+            if (zoneId == "east") return IsCampCleared("camp_east");
+            if (zoneId == "west") return IsCampCleared("camp_west");
+            if (zoneId == "north") return IsCampCleared("camp_north");
+            if (zoneId == "south") return IsCampCleared("camp_south");
+            return false;
+        }
+
+        public bool FastTravelToZone(string zoneId)
+        {
+            if (!CanFastTravelTo(zoneId) || PlayerController.Instance == null) return false;
+            Vector2 dest = Vector2.zero;
+            switch (zoneId)
+            {
+                case "hub":   dest = new Vector2(0f, -0.5f); break;
+                case "east":  dest = new Vector2(30f, 0f); break;
+                case "west":  dest = new Vector2(-30f, 0f); break;
+                case "north": dest = new Vector2(0f, 22f); break;
+                case "south": dest = new Vector2(0f, -21f); break;
+            }
+            PlayerController.Instance.transform.position = WorldLandBounds.ClampToDryLand(dest);
+            CompanionManager.Instance?.WarpAllNearPlayer();
+            UpdateCurrentZone(forceNotify: true);
+            return true;
         }
     }
 }

@@ -19,9 +19,14 @@ namespace TinySwordsARPG.UI
         [SerializeField] private Image xpFillImage;
         [SerializeField] private Text levelText;
         [SerializeField] private Text goldText;
+        [SerializeField] private Text classBadgeText;
         [SerializeField] private Button bagButton;
         [SerializeField] private Button hotbarBagButton;
+        [SerializeField] private Button hotbarMapButton;
+        [SerializeField] private Button questButton;
         [SerializeField] private Button pauseButton;
+        [SerializeField] private GameObject questTrackerRoot;
+        [SerializeField] private Text questTrackerText;
 
         [Header("Hotbar & Cooldowns")]
         [SerializeField] private Text meatCountText;
@@ -49,8 +54,9 @@ namespace TinySwordsARPG.UI
         private EnemyBase _trackedBoss;
 
         public void BindReferences(
-            GameObject root, Image hpFill, Text hpTxt, Image xpFill, Text lvlTxt, Text gold,
-            Button bagBtn, Button hotbarBagBtn, Button pauseBtn,
+            GameObject root, Image hpFill, Text hpTxt, Image xpFill, Text lvlTxt, Text gold, Text classBadge,
+            Button bagBtn, Button hotbarBagBtn, Button hotbarMapBtn, Button questBtn, Button pauseBtn,
+            GameObject qTrackRoot, Text qTrackTxt,
             Text meatCnt, Text elixirCnt,
             Image dashCd, Text dashTxt, Image spinCd, Text spinTxt,
             GameObject interactRoot, Text interactTxt,
@@ -63,9 +69,14 @@ namespace TinySwordsARPG.UI
             xpFillImage = xpFill;
             levelText = lvlTxt;
             goldText = gold;
+            classBadgeText = classBadge;
             bagButton = bagBtn;
             hotbarBagButton = hotbarBagBtn;
+            hotbarMapButton = hotbarMapBtn;
+            questButton = questBtn;
             pauseButton = pauseBtn;
+            questTrackerRoot = qTrackRoot;
+            questTrackerText = qTrackTxt;
             meatCountText = meatCnt;
             elixirCountText = elixirCnt;
             dashCooldownOverlay = dashCd;
@@ -86,6 +97,8 @@ namespace TinySwordsARPG.UI
         {
             if (bagButton != null) bagButton.onClick.AddListener(() => InventoryShopUI.Instance?.OpenBag());
             if (hotbarBagButton != null) hotbarBagButton.onClick.AddListener(() => InventoryShopUI.Instance?.OpenBag());
+            if (hotbarMapButton != null) hotbarMapButton.onClick.AddListener(() => ExtraSystemsUI.Instance?.OpenWorldMap());
+            if (questButton != null) questButton.onClick.AddListener(() => ExtraSystemsUI.Instance?.OpenQuests());
             if (pauseButton != null) pauseButton.onClick.AddListener(() => GameManager.Instance?.PauseGame());
 
             if (GameManager.Instance != null)
@@ -103,8 +116,17 @@ namespace TinySwordsARPG.UI
             if (PlayerController.Instance != null && PlayerController.Instance.Health != null)
             {
                 PlayerController.Instance.Health.OnHealthChanged += HandlePlayerHealthChanged;
+                PlayerController.Instance.OnClassChanged += HandleClassChanged;
                 HandlePlayerHealthChanged(PlayerController.Instance.Health.CurrentHp, PlayerController.Instance.Health.MaxHp);
+                HandleClassChanged(PlayerController.Instance.CurrentClass);
             }
+
+            if (QuestSystem.Instance != null)
+            {
+                QuestSystem.Instance.OnQuestsChanged += RefreshQuestTracker;
+                RefreshQuestTracker();
+            }
+            L10n.OnLanguageChanged += HandleHudLang;
 
             if (OpenWorldDirector.Instance != null)
             {
@@ -135,7 +157,10 @@ namespace TinySwordsARPG.UI
             if (PlayerController.Instance != null && PlayerController.Instance.Health != null)
             {
                 PlayerController.Instance.Health.OnHealthChanged -= HandlePlayerHealthChanged;
+                PlayerController.Instance.OnClassChanged -= HandleClassChanged;
             }
+            if (QuestSystem.Instance != null) QuestSystem.Instance.OnQuestsChanged -= RefreshQuestTracker;
+            L10n.OnLanguageChanged -= HandleHudLang;
             if (OpenWorldDirector.Instance != null)
             {
                 OpenWorldDirector.Instance.OnObjectiveProgressChanged -= HandleObjectiveChanged;
@@ -187,12 +212,39 @@ namespace TinySwordsARPG.UI
             if (interactHintRoot != null)
             {
                 var npc = WorldNpcInteractable.ActiveNearbyNpc;
-                bool show = npc != null && (InventoryShopUI.Instance == null || !InventoryShopUI.Instance.IsAnyOpen);
+                var fish = FishingSpot.ActiveNearbySpot;
+                bool anyModal = (InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen) ||
+                                (ExtraSystemsUI.Instance != null && ExtraSystemsUI.Instance.IsAnyOpen);
+                bool show = (npc != null || fish != null) && !anyModal;
                 interactHintRoot.SetActive(show);
                 if (show && interactHintText != null)
                 {
-                    interactHintText.text = $"{npc.NpcName}  ·  {npc.PromptAction}";
+                    if (npc != null) interactHintText.text = $"{npc.NpcName}  ·  {npc.PromptAction}";
+                    else interactHintText.text = $"{L10n.Get("fish_spot_name")}  ·  {L10n.Get("fish_prompt")}";
                 }
+            }
+        }
+
+        private void HandleHudLang(GameLanguage l)
+        {
+            if (PlayerController.Instance != null) HandleClassChanged(PlayerController.Instance.CurrentClass);
+            RefreshQuestTracker();
+        }
+
+        private void HandleClassChanged(HeroClass cls)
+        {
+            if (classBadgeText != null) classBadgeText.text = $"{L10n.Get($"class_{(int)cls}_name")} [C]";
+        }
+
+        private void RefreshQuestTracker()
+        {
+            if (questTrackerRoot == null || questTrackerText == null || QuestSystem.Instance == null) return;
+            var q = QuestSystem.Instance.GetPrimaryTrackedQuest();
+            questTrackerRoot.SetActive(q != null);
+            if (q != null)
+            {
+                string status = q.state == QuestState.ReadyToClaim ? L10n.Get("hud_quest_ready_tag") : q.LocalizedObjective;
+                questTrackerText.text = $"{L10n.Get("hud_quest_tracker_hdr")}\n{q.LocalizedTitle}\n{status}";
             }
         }
 

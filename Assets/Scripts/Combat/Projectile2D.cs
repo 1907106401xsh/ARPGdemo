@@ -56,14 +56,17 @@ namespace TinySwordsARPG.Combat
             if (other.isTrigger && other.GetComponent<HealthSystem>() == null) return;
 
             bool isPlayerTarget = other.GetComponent<PlayerController>() != null;
-            if (_isEnemyProjectile && !isPlayerTarget)
+            bool isCompanionTarget = other.GetComponent<CompanionAI>() != null;
+            bool isFriendlyTarget = isPlayerTarget || isCompanionTarget;
+
+            if (_isEnemyProjectile && !isFriendlyTarget)
             {
                 if (other.GetComponent<HealthSystem>() != null) return; // Don't hit fellow enemies
                 SpawnHitAndDestroy();
                 return;
             }
 
-            if (!_isEnemyProjectile && isPlayerTarget) return; // Deflected arrow skips player
+            if (!_isEnemyProjectile && isFriendlyTarget) return; // Player/Companion/deflected arrows skip player & allies
 
             HealthSystem health = other.GetComponent<HealthSystem>();
             if (health != null && health.IsAlive)

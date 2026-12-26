@@ -59,7 +59,13 @@ namespace TinySwordsARPG.Core
 
         private void Start()
         {
-            if (_skipTitleOnReload)
+            if (SaveSystem.LoadSaveOnNextStart)
+            {
+                SaveSystem.LoadSaveOnNextStart = false;
+                StartRun();
+                SaveSystem.Instance?.TryLoadSavedGame();
+            }
+            else if (_skipTitleOnReload)
             {
                 _skipTitleOnReload = false;
                 StartRun();
@@ -74,7 +80,8 @@ namespace TinySwordsARPG.Core
         {
             if (State == GameState.Playing)
             {
-                bool modalOpen = InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen;
+                bool modalOpen = (InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen) ||
+                                 (ExtraSystemsUI.Instance != null && ExtraSystemsUI.Instance.IsAnyOpen);
                 if (!modalOpen)
                 {
                     RunElapsedTime += Time.deltaTime;
@@ -94,7 +101,8 @@ namespace TinySwordsARPG.Core
                 {
                     if (modalOpen)
                     {
-                        InventoryShopUI.Instance.CloseAll();
+                        InventoryShopUI.Instance?.CloseAll();
+                        ExtraSystemsUI.Instance?.CloseAll();
                     }
                     else
                     {
@@ -156,10 +164,36 @@ namespace TinySwordsARPG.Core
             AudioManager.Instance?.PlayUIClick();
         }
 
+        public void ContinueSavedRun()
+        {
+            if (!SaveSystem.HasSaveFile)
+            {
+                StartRun();
+                return;
+            }
+            StartRun();
+            SaveSystem.Instance?.TryLoadSavedGame();
+        }
+
+        public void RestoreFromSave(GameSaveData data)
+        {
+            if (data == null) return;
+            Level = Mathf.Max(1, data.level);
+            CurrentXp = Mathf.Max(0, data.currentXp);
+            XpToNextLevel = Mathf.RoundToInt(baseXpToLevel * Mathf.Pow(xpGrowthFactor, Level - 1));
+            Score = Mathf.Max(0, data.score);
+            Gold = Mathf.Max(0, data.gold);
+            Kills = Mathf.Max(0, data.kills);
+            RunElapsedTime = Mathf.Max(0f, data.elapsedTime);
+            OnStatsChanged?.Invoke(Score, Gold, Kills);
+            OnXpChanged?.Invoke(Level, CurrentXp, XpToNextLevel);
+        }
+
         public void TriggerVictory()
         {
             if (State != GameState.Playing) return;
             InventoryShopUI.Instance?.CloseAll();
+            ExtraSystemsUI.Instance?.CloseAll();
             SetState(GameState.Won);
             AudioManager.Instance?.PlayVictory();
         }
@@ -168,6 +202,7 @@ namespace TinySwordsARPG.Core
         {
             if (State != GameState.Playing) return;
             InventoryShopUI.Instance?.CloseAll();
+            ExtraSystemsUI.Instance?.CloseAll();
             SetState(GameState.Lost);
             AudioManager.Instance?.PlayDefeat();
         }

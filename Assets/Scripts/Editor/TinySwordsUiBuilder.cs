@@ -21,8 +21,11 @@ namespace TinySwordsARPG.EditorTools
             Sprite ribbonBlueSp = LoadSp($"{CompiledUiRoot}/UI_RibbonBlue.png");
             Sprite ribbonRedSp = LoadSp($"{CompiledUiRoot}/UI_RibbonRed.png");
             Sprite ribbonYellowSp = LoadSp($"{CompiledUiRoot}/UI_RibbonYellow.png");
+            Sprite ribbonPurpleSp = LoadSp($"{CompiledUiRoot}/UI_RibbonPurple.png");
             Sprite blueBtnSp = LoadSp($"{CompiledUiRoot}/UI_BlueButton.png");
+            Sprite bluePressedSp = LoadSp($"{CompiledUiRoot}/UI_BlueButton_Pressed.png");
             Sprite redBtnSp = LoadSp($"{CompiledUiRoot}/UI_RedButton.png");
+            Sprite redPressedSp = LoadSp($"{CompiledUiRoot}/UI_RedButton_Pressed.png");
             Sprite barFrameSp = LoadSp($"{CompiledUiRoot}/UI_BarFrame.png");
             Sprite barRedSp = LoadSp($"{CompiledUiRoot}/UI_BarFill_Red.png");
             Sprite barGoldSp = LoadSp($"{CompiledUiRoot}/UI_BarFill_Gold.png");
@@ -80,9 +83,19 @@ namespace TinySwordsARPG.EditorTools
             Text goldTxt = CreateText("GoldText", heroCard.transform, uiFont, "45 G", 25, FontStyle.Bold,
                 new Color(1f, 0.88f, 0.30f), TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(368f, -38f), new Vector2(120f, 34f), true);
 
-            // Quick Bag & Pause buttons on HeroCard right edge
-            Button hudBagBtn = CreateIconButton("HudBagBtn", heroCard.transform, blueBtnSp, iconInfo, new Vector2(442f, -38f), new Vector2(46f, 46f));
-            Button hudPauseBtn = CreateIconButton("HudPauseBtn", heroCard.transform, redBtnSp, iconGear, new Vector2(496f, -38f), new Vector2(46f, 46f));
+            // Quick Quest, Bag & Pause buttons on HeroCard right edge
+            Button hudQuestBtn = CreateIconButton("HudQuestBtn", heroCard.transform, specialSp, iconCoin, new Vector2(394f, -38f), new Vector2(44f, 44f));
+            Button hudBagBtn = CreateIconButton("HudBagBtn", heroCard.transform, blueBtnSp, iconInfo, new Vector2(444f, -38f), new Vector2(44f, 44f));
+            Button hudPauseBtn = CreateIconButton("HudPauseBtn", heroCard.transform, redBtnSp, iconGear, new Vector2(494f, -38f), new Vector2(44f, 44f));
+
+            // Active Hero Class badge + Live Quest Tracker under HeroCard
+            Text classBadgeTxt = CreateText("ClassBadge", heroCard.transform, uiFont, "Sword Warrior [C]", 16, FontStyle.Bold,
+                new Color(0.65f, 0.92f, 1f), TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(240f, 22f), new Vector2(240f, 24f), true);
+
+            GameObject qTrackRoot = CreateSlicedPanel("QuestTrackerCard", hudRoot.transform, paperSp,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -208f), new Vector2(340f, 108f), new Vector2(0f, 1f));
+            Text qTrackTxt = CreateText("QuestTrackerText", qTrackRoot.transform, uiFont, "", 18, FontStyle.Bold,
+                new Color(0.20f, 0.16f, 0.12f), TextAnchor.MiddleLeft, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-30f, -18f), false);
 
             // HP Bar
             GameObject hpFrame = CreateRect("HPBarFrame", heroCard.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(332f, -88f), new Vector2(362f, 44f));
@@ -144,15 +157,16 @@ namespace TinySwordsARPG.EditorTools
             Text comboTxt = CreateText("ComboText", comboRoot.transform, uiFont, "3x COMBO!", 34, FontStyle.Bold,
                 new Color(1f, 0.86f, 0.25f), TextAnchor.MiddleRight, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, true);
 
-            // --- BOTTOM-CENTER: Unified ARPG Action Hotbar ---
+            // --- BOTTOM-CENTER: Unified ARPG Action Hotbar (6 slots: 1, 2, SPACE, Q, B, M) ---
             GameObject hotbar = CreateSlicedPanel("ActionHotbar", hudRoot.transform, woodTableSp,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(610f, 114f), new Vector2(0.5f, 0f));
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(720f, 114f), new Vector2(0.5f, 0f));
 
-            Text meatCntTxt = CreateConsumableHotSlot(hotbar.transform, uiFont, woodSlotSp, iconMeat, "1", "MEAT", new Vector2(-220f, 0f));
-            Text elixirCntTxt = CreateConsumableHotSlot(hotbar.transform, uiFont, woodSlotSp, iconMusic, "2", "ELIXIR", new Vector2(-110f, 0f));
-            var (dashOverlay, dashStatus) = CreateHotbarSkillSlot(hotbar.transform, uiFont, blueBtnSp, whiteSp, iconShield, "SPACE", "DASH", new Vector2(0f, 0f));
-            var (spinOverlay, spinStatus) = CreateHotbarSkillSlot(hotbar.transform, uiFont, redBtnSp, whiteSp, iconSword, "Q", "CLEAVE", new Vector2(110f, 0f));
-            Button hotbarBagBtn = CreateHotbarActionSlot(hotbar.transform, uiFont, specialSp, iconInfo, "B", "hud_bag", new Vector2(220f, 0f));
+            Text meatCntTxt = CreateConsumableHotSlot(hotbar.transform, uiFont, woodSlotSp, iconMeat, "1", "MEAT", new Vector2(-275f, 0f));
+            Text elixirCntTxt = CreateConsumableHotSlot(hotbar.transform, uiFont, woodSlotSp, iconMusic, "2", "ELIXIR", new Vector2(-165f, 0f));
+            var (dashOverlay, dashStatus) = CreateHotbarSkillSlot(hotbar.transform, uiFont, blueBtnSp, whiteSp, iconShield, "SPACE", "DASH", new Vector2(-55f, 0f));
+            var (spinOverlay, spinStatus) = CreateHotbarSkillSlot(hotbar.transform, uiFont, redBtnSp, whiteSp, iconSword, "Q", "CLEAVE", new Vector2(55f, 0f));
+            Button hotbarBagBtn = CreateHotbarActionSlot(hotbar.transform, uiFont, specialSp, iconInfo, "B", "hud_bag", new Vector2(165f, 0f));
+            Button hotbarMapBtn = CreateHotbarActionSlot(hotbar.transform, uiFont, specialSp, iconCoin, "M", "hud_map", new Vector2(275f, 0f));
 
             // NPC Interact Hint Pill (above hotbar)
             GameObject interactRoot = CreateSlicedPanel("InteractHint", hudRoot.transform, ribbonYellowSp,
@@ -161,11 +175,13 @@ namespace TinySwordsARPG.EditorTools
                 new Color(0.18f, 0.12f, 0.06f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 3f), Vector2.zero, false);
 
             // =================================================================
-            // 2. INVENTORY & SHOP MODALS
+            // 2. INVENTORY, SHOP, FORGE, QUESTS, BARRACKS & WORLD MAP MODALS
             // =================================================================
             InventoryShopUI invShopUi = canvasGo.AddComponent<InventoryShopUI>();
             BuildInventoryModal(canvasGo.transform, invShopUi, uiFont, woodTableSp, woodSlotSp, paperSp, specialSp, ribbonBlueSp, blueBtnSp, redBtnSp, whiteSp, avatarSp, iconCoin, iconClose);
             BuildShopModal(canvasGo.transform, invShopUi, uiFont, woodTableSp, woodSlotSp, paperSp, specialSp, ribbonYellowSp, blueBtnSp, redBtnSp, whiteSp, iconCoin, iconClose);
+            TinySwordsExtraUiBuilder.BuildAllExtraModals(canvasGo.transform, uiFont, woodTableSp, woodSlotSp, paperSp, specialSp,
+                ribbonBlueSp, ribbonRedSp, ribbonYellowSp, ribbonPurpleSp, blueBtnSp, bluePressedSp, redBtnSp, redPressedSp, whiteSp, iconClose);
 
             // =================================================================
             // 3. TITLE / PAUSE / SETTINGS / END OVERLAYS
@@ -185,15 +201,17 @@ namespace TinySwordsARPG.EditorTools
             CreateLocalizedText("GameSubtitle", subRibbon.transform, uiFont, "game_subtitle", 23, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 3f), Vector2.zero, true);
 
+            Button continueSaveBtn = CreateLocalizedButton("ContinueSaveButton", titlePanel.transform, blueBtnSp, uiFont, "btn_continue_save",
+                new Vector2(0.5f, 0.45f), new Vector2(380f, 74f), 28);
             Button startBtn = CreateLocalizedButton("StartButton", titlePanel.transform, blueBtnSp, uiFont, "btn_enter_world",
-                new Vector2(0.5f, 0.40f), new Vector2(380f, 84f), 30);
+                new Vector2(0.5f, 0.35f), new Vector2(380f, 76f), 28);
             Button titleSetBtn = CreateLocalizedButton("TitleSettingsButton", titlePanel.transform, specialSp, uiFont, "btn_settings",
-                new Vector2(0.5f, 0.29f), new Vector2(310f, 64f), 24, new Color(0.18f, 0.16f, 0.14f));
+                new Vector2(0.5f, 0.25f), new Vector2(310f, 60f), 23, new Color(0.18f, 0.16f, 0.14f));
             Button titleLangBtn = CreateStyledButton("TitleLangQuickBtn", titlePanel.transform, paperSp, uiFont, "语言：简体中文 / EN",
-                new Vector2(0.5f, 0.20f), new Vector2(310f, 54f), 21, new Color(0.18f, 0.24f, 0.36f));
+                new Vector2(0.5f, 0.17f), new Vector2(310f, 50f), 20, new Color(0.18f, 0.24f, 0.36f));
             Text titleLangLbl = titleLangBtn.GetComponentInChildren<Text>();
-            Text promptTxt = CreateLocalizedText("TitlePrompt", titlePanel.transform, uiFont, "title_prompt", 21, FontStyle.Bold,
-                new Color(0.96f, 0.95f, 0.88f, 0.90f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.11f), new Vector2(0.5f, 0.11f), Vector2.zero, new Vector2(1060f, 40f), true);
+            Text promptTxt = CreateLocalizedText("TitlePrompt", titlePanel.transform, uiFont, "title_prompt", 20, FontStyle.Bold,
+                new Color(0.96f, 0.95f, 0.88f, 0.90f), TextAnchor.MiddleCenter, new Vector2(0.5f, 0.09f), new Vector2(0.5f, 0.09f), Vector2.zero, new Vector2(1060f, 38f), true);
 
             // Pause Panel
             GameObject pausePanel = CreateRect("PausePanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -202,16 +220,17 @@ namespace TinySwordsARPG.EditorTools
             pauseScrim.color = new Color(0.05f, 0.08f, 0.13f, 0.72f);
 
             GameObject pauseBox = CreateSlicedPanel("PauseCard", pausePanel.transform, woodTableSp,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540f, 520f), new Vector2(0.5f, 0.5f));
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(540f, 600f), new Vector2(0.5f, 0.5f));
             GameObject pauseRib = CreateSlicedPanel("PauseRibbon", pauseBox.transform, ribbonBlueSp,
-                new Vector2(0.5f, 0.88f), new Vector2(0.5f, 0.88f), Vector2.zero, new Vector2(380f, 70f), new Vector2(0.5f, 0.5f));
+                new Vector2(0.5f, 0.90f), new Vector2(0.5f, 0.90f), Vector2.zero, new Vector2(380f, 70f), new Vector2(0.5f, 0.5f));
             CreateLocalizedText("PauseTitle", pauseRib.transform, uiFont, "paused_title", 32, FontStyle.Bold,
                 Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0f, 3f), Vector2.zero, true);
 
-            Button resumeBtn = CreateLocalizedButton("ResumeBtn", pauseBox.transform, blueBtnSp, uiFont, "btn_resume", new Vector2(0.5f, 0.66f), new Vector2(330f, 74f), 28);
-            Button pauseSetBtn = CreateLocalizedButton("PauseSettingsBtn", pauseBox.transform, specialSp, uiFont, "btn_settings", new Vector2(0.5f, 0.49f), new Vector2(330f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
-            Button pauseRestartBtn = CreateLocalizedButton("PauseRestartBtn", pauseBox.transform, specialSp, uiFont, "btn_restart_world", new Vector2(0.5f, 0.33f), new Vector2(330f, 70f), 26, new Color(0.18f, 0.16f, 0.14f));
-            Button pauseTitleBtn = CreateLocalizedButton("PauseTitleBtn", pauseBox.transform, redBtnSp, uiFont, "btn_title_screen", new Vector2(0.5f, 0.17f), new Vector2(330f, 70f), 26);
+            Button resumeBtn = CreateLocalizedButton("ResumeBtn", pauseBox.transform, blueBtnSp, uiFont, "btn_resume", new Vector2(0.5f, 0.72f), new Vector2(330f, 68f), 26);
+            Button pauseSaveBtn = CreateLocalizedButton("PauseSaveBtn", pauseBox.transform, blueBtnSp, uiFont, "btn_save_game", new Vector2(0.5f, 0.58f), new Vector2(330f, 66f), 25);
+            Button pauseSetBtn = CreateLocalizedButton("PauseSettingsBtn", pauseBox.transform, specialSp, uiFont, "btn_settings", new Vector2(0.5f, 0.44f), new Vector2(330f, 64f), 24, new Color(0.18f, 0.16f, 0.14f));
+            Button pauseRestartBtn = CreateLocalizedButton("PauseRestartBtn", pauseBox.transform, specialSp, uiFont, "btn_restart_world", new Vector2(0.5f, 0.30f), new Vector2(330f, 64f), 24, new Color(0.18f, 0.16f, 0.14f));
+            Button pauseTitleBtn = CreateLocalizedButton("PauseTitleBtn", pauseBox.transform, redBtnSp, uiFont, "btn_title_screen", new Vector2(0.5f, 0.16f), new Vector2(330f, 64f), 24);
 
             // Settings Panel (Language + Display Mode + Resolution + FPS Limit + Audio)
             GameObject settingsPanel = CreateRect("SettingsPanel", canvasGo.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -283,8 +302,9 @@ namespace TinySwordsARPG.EditorTools
 
             // Wire GameHUD & GameShellUI
             GameHUD hud = canvasGo.AddComponent<GameHUD>();
-            hud.BindReferences(hudRoot, hpFillImg, hpValTxt, xpFillImg, levelTxt, goldTxt,
-                hudBagBtn, hotbarBagBtn, hudPauseBtn, meatCntTxt, elixirCntTxt,
+            hud.BindReferences(hudRoot, hpFillImg, hpValTxt, xpFillImg, levelTxt, goldTxt, classBadgeTxt,
+                hudBagBtn, hotbarBagBtn, hotbarMapBtn, hudQuestBtn, hudPauseBtn,
+                qTrackRoot, qTrackTxt, meatCntTxt, elixirCntTxt,
                 dashOverlay, dashStatus, spinOverlay, spinStatus,
                 interactRoot, interactTxt, objTxt, bossRoot, bossNameTxt, bossFillImg,
                 comboRoot, comboTxt);
@@ -297,8 +317,8 @@ namespace TinySwordsARPG.EditorTools
                 resPrev, resNext, resValTxt,
                 fpsPrev, fpsNext, fpsValTxt,
                 musicSlider, sfxSlider, musicValTxt, sfxValTxt,
-                startBtn, titleSetBtn, titleLangBtn, titleLangLbl,
-                resumeBtn, pauseSetBtn, pauseRestartBtn, pauseTitleBtn, setBackBtn,
+                startBtn, continueSaveBtn, titleSetBtn, titleLangBtn, titleLangLbl,
+                resumeBtn, pauseSaveBtn, pauseSetBtn, pauseRestartBtn, pauseTitleBtn, setBackBtn,
                 endRestartBtn, endTitleBtn);
 
             // EventSystem
@@ -753,10 +773,22 @@ namespace TinySwordsARPG.EditorTools
         {
             GameObject go = CreateSlicedPanel(name, parent, sp, anchor, anchor, Vector2.zero, size, new Vector2(0.5f, 0.5f));
             Button btn = go.AddComponent<Button>();
-            ColorBlock cb = btn.colors;
-            cb.highlightedColor = new Color(1.08f, 1.08f, 1.08f, 1f);
-            cb.pressedColor = new Color(0.84f, 0.84f, 0.84f, 1f);
-            btn.colors = cb;
+            Sprite pressedSp = null;
+            if (sp != null && sp.name == "UI_BlueButton") pressedSp = LoadSp($"{CompiledUiRoot}/UI_BlueButton_Pressed.png");
+            else if (sp != null && sp.name == "UI_RedButton") pressedSp = LoadSp($"{CompiledUiRoot}/UI_RedButton_Pressed.png");
+
+            if (pressedSp != null)
+            {
+                btn.transition = Selectable.Transition.SpriteSwap;
+                btn.spriteState = new SpriteState { pressedSprite = pressedSp, highlightedSprite = sp, selectedSprite = sp };
+            }
+            else
+            {
+                ColorBlock cb = btn.colors;
+                cb.highlightedColor = new Color(1.08f, 1.08f, 1.08f, 1f);
+                cb.pressedColor = new Color(0.84f, 0.84f, 0.84f, 1f);
+                btn.colors = cb;
+            }
 
             CreateText("Label", go.transform, font, label, fontSize, FontStyle.Bold,
                 textColor ?? Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, !textColor.HasValue);

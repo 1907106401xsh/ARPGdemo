@@ -33,6 +33,7 @@ namespace TinySwordsARPG.Inventory
         [SerializeField] private ItemData starterWeapon;
         [SerializeField] private ItemData starterConsumable;
         [SerializeField] private ItemData[] shopCatalog;
+        [SerializeField] private ItemData[] allItemsDatabase;
 
         public InventorySlot[] BagSlots { get; private set; }
         public ItemData EquippedWeapon { get; private set; }
@@ -94,11 +95,78 @@ namespace TinySwordsARPG.Inventory
             }
         }
 
-        public void ConfigureCatalog(ItemData defaultWeapon, ItemData defaultMeat, ItemData[] catalog)
+        public void ConfigureCatalog(ItemData defaultWeapon, ItemData defaultMeat, ItemData[] catalog, ItemData[] allItems = null)
         {
             starterWeapon = defaultWeapon;
             starterConsumable = defaultMeat;
             shopCatalog = catalog;
+            allItemsDatabase = allItems ?? catalog;
+        }
+
+        public ItemData FindItemById(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return null;
+            if (allItemsDatabase != null)
+            {
+                for (int i = 0; i < allItemsDatabase.Length; i++)
+                    if (allItemsDatabase[i] != null && allItemsDatabase[i].itemId == itemId) return allItemsDatabase[i];
+            }
+            if (shopCatalog != null)
+            {
+                for (int i = 0; i < shopCatalog.Length; i++)
+                    if (shopCatalog[i] != null && shopCatalog[i].itemId == itemId) return shopCatalog[i];
+            }
+            if (starterWeapon != null && starterWeapon.itemId == itemId) return starterWeapon;
+            if (starterConsumable != null && starterConsumable.itemId == itemId) return starterConsumable;
+            return null;
+        }
+
+        public bool ConsumeItemById(string itemId, int amount)
+        {
+            if (GetItemCount(itemId) < amount) return false;
+            int rem = amount;
+            for (int i = 0; i < BagCapacity && rem > 0; i++)
+            {
+                if (!BagSlots[i].IsEmpty && BagSlots[i].item.itemId == itemId)
+                {
+                    int take = Mathf.Min(rem, BagSlots[i].count);
+                    BagSlots[i].count -= take;
+                    rem -= take;
+                    if (BagSlots[i].count <= 0) BagSlots[i].Clear();
+                }
+            }
+            OnInventoryChanged?.Invoke();
+            return true;
+        }
+
+        public void ForceRecalculateEquipment()
+        {
+            RecalculateStats();
+            OnEquipmentChanged?.Invoke();
+        }
+
+        public void RestoreFromSave(GameSaveData data)
+        {
+            if (data == null) return;
+            for (int i = 0; i < BagCapacity; i++) BagSlots[i].Clear();
+            EquippedWeapon = FindItemById(data.equippedWeaponId) ?? starterWeapon;
+            EquippedShield = FindItemById(data.equippedShieldId);
+            EquippedAccessory = FindItemById(data.equippedAccessoryId);
+            if (data.bagSlots != null)
+            {
+                for (int i = 0; i < data.bagSlots.Count && i < BagCapacity; i++)
+                {
+                    ItemData item = FindItemById(data.bagSlots[i].itemId);
+                    if (item != null && data.bagSlots[i].count > 0)
+                    {
+                        BagSlots[i].item = item;
+                        BagSlots[i].count = data.bagSlots[i].count;
+                    }
+                }
+            }
+            RecalculateStats();
+            OnInventoryChanged?.Invoke();
+            OnEquipmentChanged?.Invoke();
         }
 
         public bool AddItem(ItemData item, int amount = 1, bool silent = false)
@@ -402,6 +470,14 @@ namespace TinySwordsARPG.Inventory
             ApplyEquipItem(EquippedWeapon);
             ApplyEquipItem(EquippedShield);
             ApplyEquipItem(EquippedAccessory);
+
+            if (BlacksmithSystem.Instance != null)
+            {
+                BonusAttack += BlacksmithSystem.Instance.BonusUpgradeAttack;
+                BonusCritChance += BlacksmithSystem.Instance.BonusUpgradeCrit;
+                BonusMaxHp += BlacksmithSystem.Instance.BonusUpgradeMaxHp;
+                BonusGuardReduction += BlacksmithSystem.Instance.BonusUpgradeGuard;
+            }
 
             if (PlayerController.Instance != null)
             {

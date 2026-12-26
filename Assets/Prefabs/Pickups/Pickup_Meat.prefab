@@ -156,4 +156,4 @@ MonoBehaviour:
   magnetSpeed: 7.8
   bobHeight: 0.12
   bobSpeed: 3.8
-  pickupFxPrefab: {fileID: 6496162435863501917, guid: 86f5a12b7b86c8c4db4b8a2fd96fff22, type: 3}
+  pickupFxPrefab: {fileID: 3877992815493822577, guid: 5271c5803e7b14343a83803ea5c0b248, type: 3}

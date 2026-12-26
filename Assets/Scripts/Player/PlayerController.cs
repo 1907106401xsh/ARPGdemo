@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,6 +12,13 @@ using TinySwordsARPG.World;
 
 namespace TinySwordsARPG.Player
 {
+    public enum HeroClass
+    {
+        Warrior = 0,
+        Archer = 1,
+        Lancer = 2
+    }
+
     [RequireComponent(typeof(Rigidbody2D), typeof(HealthSystem))]
     public class PlayerController : MonoBehaviour
     {
@@ -22,22 +30,29 @@ namespace TinySwordsARPG.Player
         [Header("References")]
         [SerializeField] private SpriteRenderer spriteRenderer;
         [SerializeField] private Animator animator;
+        [SerializeField] private RuntimeAnimatorController warriorController;
+        [SerializeField] private RuntimeAnimatorController archerController;
+        [SerializeField] private RuntimeAnimatorController lancerController;
+        [SerializeField] private GameObject playerArrowPrefab;
         [SerializeField] private GameObject dashDustFxPrefab;
         [SerializeField] private GameObject hitFxPrefab;
         [SerializeField] private GameObject spinExplosionFxPrefab;
 
         public HealthSystem Health { get; private set; }
         public PlayerStatsData Stats => stats;
+        public HeroClass CurrentClass { get; private set; } = HeroClass.Warrior;
+        public event Action<HeroClass> OnClassChanged;
+
         public bool IsInPerfectParryWindow => _isGuarding && (Time.time - _guardStartTime) <= stats.perfectParryWindow;
         public float DashCooldownNormalized => stats != null && stats.dashCooldown > 0f ? Mathf.Clamp01(_dashCooldownTimer / stats.dashCooldown) : 0f;
         public float SpinCooldownNormalized => stats != null && stats.spinSkillCooldown > 0f ? Mathf.Clamp01(_spinCooldownTimer / stats.spinSkillCooldown) : 0f;
         public float SpinCooldownRemaining => Mathf.Max(0f, _spinCooldownTimer);
         public float DashCooldownRemaining => Mathf.Max(0f, _dashCooldownTimer);
 
-        public int EffectiveAttack1 => Mathf.RoundToInt((stats.attack1Damage + GetEquipAttack()) * _damageMultiplier);
-        public float EffectiveMoveSpeed => stats.moveSpeed + (InventorySystem.Instance != null ? InventorySystem.Instance.BonusMoveSpeed : 0f);
-        public float EffectiveCritChance => Mathf.Clamp01(stats.criticalChance + (InventorySystem.Instance != null ? InventorySystem.Instance.BonusCritChance : 0f));
-        public float EffectiveGuardReduction => Mathf.Clamp(stats.guardDamageReduction + (InventorySystem.Instance != null ? InventorySystem.Instance.BonusGuardReduction : 0f), 0.5f, 0.94f);
+        public int EffectiveAttack1 => Mathf.RoundToInt((stats.attack1Damage + GetEquipAttack()) * _damageMultiplier * GetClassDamageMult());
+        public float EffectiveMoveSpeed => (stats.moveSpeed + (InventorySystem.Instance != null ? InventorySystem.Instance.BonusMoveSpeed : 0f)) * (CurrentClass == HeroClass.Archer ? 1.08f : 1f);
+        public float EffectiveCritChance => Mathf.Clamp01(stats.criticalChance + (InventorySystem.Instance != null ? InventorySystem.Instance.BonusCritChance : 0f) + (CurrentClass == HeroClass.Archer ? 0.10f : 0f));
+        public float EffectiveGuardReduction => Mathf.Clamp(stats.guardDamageReduction + (InventorySystem.Instance != null ? InventorySystem.Instance.BonusGuardReduction : 0f) + (CurrentClass == HeroClass.Lancer ? 0.08f : 0f), 0.5f, 0.94f);
 
         private Rigidbody2D _rb;
         private Vector2 _moveInput;
@@ -83,10 +98,7 @@ namespace TinySwordsARPG.Player
             if (animator == null) animator = GetComponentInChildren<Animator>();
             _baseScale = transform.localScale;
 
-            if (stats == null)
-            {
-                stats = ScriptableObject.CreateInstance<PlayerStatsData>();
-            }
+            if (stats == null) stats = ScriptableObject.CreateInstance<PlayerStatsData>();
 
             Health.Initialize(stats.maxHp, stats.invulnerabilityDuration);
             Health.GuardDamageReduction = stats.guardDamageReduction;
@@ -114,21 +126,52 @@ namespace TinySwordsARPG.Player
             }
         }
 
-        public void ConfigurePrefabs(PlayerStatsData statsAsset, GameObject dashDust, GameObject hitFx, GameObject spinFx)
+        public void ConfigurePrefabs(PlayerStatsData statsAsset, GameObject dashDust, GameObject hitFx, GameObject spinFx,
+            RuntimeAnimatorController warriorCtrl = null, RuntimeAnimatorController archerCtrl = null, RuntimeAnimatorController lancerCtrl = null, GameObject arrowPrefab = null)
         {
             if (statsAsset != null) stats = statsAsset;
             dashDustFxPrefab = dashDust;
             hitFxPrefab = hitFx;
             spinExplosionFxPrefab = spinFx;
+            if (warriorCtrl != null) warriorController = warriorCtrl;
+            if (archerCtrl != null) archerController = archerCtrl;
+            if (lancerCtrl != null) lancerController = lancerCtrl;
+            if (arrowPrefab != null) playerArrowPrefab = arrowPrefab;
+        }
+
+        public void SwitchClass(HeroClass nextClass, bool silent = false)
+        {
+            CurrentClass = nextClass;
+            if (animator != null)
+            {
+                if (nextClass == HeroClass.Archer && archerController != null) animator.runtimeAnimatorController = archerController;
+                else if (nextClass == HeroClass.Lancer && lancerController != null) animator.runtimeAnimatorController = lancerController;
+                else if (warriorController != null) animator.runtimeAnimatorController = warriorController;
+            }
+            Health.GuardDamageReduction = EffectiveGuardReduction;
+            OnClassChanged?.Invoke(CurrentClass);
+
+            if (!silent)
+            {
+                SpawnFx(spinExplosionFxPrefab, transform.position, 0.95f, new Color(0.65f, 0.90f, 1f, 0.9f));
+                AudioManager.Instance?.PlayHeal(0.9f);
+                FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.0f, 0f), L10n.Get($"class_{(int)nextClass}_name"), new Color(0.55f, 0.92f, 1f), 1.2f);
+            }
+        }
+
+        public void ApplyLevelScaling(int level)
+        {
+            _damageMultiplier = 1f + Mathf.Max(0, level - 1) * 0.15f;
+            int equipHp = InventorySystem.Instance != null ? InventorySystem.Instance.BonusMaxHp : 0;
+            int targetMaxHp = stats.maxHp + Mathf.Max(0, level - 1) * 20 + equipHp;
+            int delta = targetMaxHp - Health.MaxHp;
+            if (delta != 0) Health.IncreaseMaxHp(delta, healBonus: false);
         }
 
         public void ApplyEquipmentStats(int maxHpDelta)
         {
             if (Health == null || stats == null) return;
-            if (maxHpDelta != 0)
-            {
-                Health.IncreaseMaxHp(maxHpDelta, healBonus: maxHpDelta > 0);
-            }
+            if (maxHpDelta != 0) Health.IncreaseMaxHp(maxHpDelta, healBonus: maxHpDelta > 0);
             Health.GuardDamageReduction = EffectiveGuardReduction;
         }
 
@@ -139,10 +182,12 @@ namespace TinySwordsARPG.Player
         }
 
         private int GetEquipAttack() => InventorySystem.Instance != null ? InventorySystem.Instance.BonusAttack : 0;
+        private float GetClassDamageMult() => CurrentClass == HeroClass.Lancer ? 1.18f : (CurrentClass == HeroClass.Archer ? 0.92f : 1.0f);
 
         private void Update()
         {
-            bool modalOpen = InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen;
+            bool modalOpen = (InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen) ||
+                             (ExtraSystemsUI.Instance != null && ExtraSystemsUI.Instance.IsAnyOpen);
             if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || !Health.IsAlive || modalOpen)
             {
                 _moveInput = Vector2.zero;
@@ -161,7 +206,12 @@ namespace TinySwordsARPG.Player
                 if (_comboResetTimer <= 0f) _comboStep = 0;
             }
 
-            // Movement input
+            // Quick Class Switch (C key)
+            if (Input.GetKeyDown(KeyCode.C) && !_isAttacking && !_isDashing)
+            {
+                SwitchClass((HeroClass)(((int)CurrentClass + 1) % 3));
+            }
+
             float h = Input.GetAxisRaw("Horizontal");
             float v = Input.GetAxisRaw("Vertical");
             _moveInput = new Vector2(h, v).normalized;
@@ -173,7 +223,6 @@ namespace TinySwordsARPG.Player
 
             bool pointerOverUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
 
-            // Guard / Parry input (RMB or K)
             bool guardHeld = ((!pointerOverUi && Input.GetMouseButton(1)) || Input.GetKey(KeyCode.K)) && !_isDashing && !_isAttacking;
             if (guardHeld && !_isGuarding)
             {
@@ -184,33 +233,23 @@ namespace TinySwordsARPG.Player
             _isGuarding = guardHeld;
             Health.IsGuarding = _isGuarding;
 
-            // Dash input (Space or LeftShift)
             if ((Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.LeftShift)) && !_isDashing && _dashCooldownTimer <= 0f)
             {
                 StartDash();
             }
 
-            // Whirlwind Spin Skill (Q or E)
             if ((Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.E)) && !_isDashing && _spinCooldownTimer <= 0f)
             {
-                PerformWhirlwindSkill();
+                PerformClassSpecialSkill();
             }
 
-            // Primary Sword Attack (LMB or J)
             bool attackPressed = (!pointerOverUi && Input.GetMouseButtonDown(0)) || Input.GetKeyDown(KeyCode.J);
             if (attackPressed && !_isDashing)
             {
-                if (_isAttacking)
-                {
-                    _queuedAttack = true;
-                }
-                else
-                {
-                    StartAttack();
-                }
+                if (_isAttacking) _queuedAttack = true;
+                else StartAttack();
             }
 
-            // Timers
             if (_isDashing)
             {
                 _dashTimer -= Time.deltaTime;
@@ -247,7 +286,8 @@ namespace TinySwordsARPG.Player
 
         private void FixedUpdate()
         {
-            bool modalOpen = InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen;
+            bool modalOpen = (InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen) ||
+                             (ExtraSystemsUI.Instance != null && ExtraSystemsUI.Instance.IsAnyOpen);
             if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || !Health.IsAlive || modalOpen)
             {
                 _rb.velocity = Vector2.zero;
@@ -265,7 +305,8 @@ namespace TinySwordsARPG.Player
             else if (_isAttacking)
             {
                 float lungeFactor = Mathf.Clamp01(_attackTimer / Mathf.Max(0.01f, stats.attackDuration));
-                desiredVel = _attackDir * (stats.attackLungeSpeed * lungeFactor * 0.7f) + _moveInput * (runSpeed * 0.25f) + _knockbackVel;
+                float classLunge = CurrentClass == HeroClass.Archer ? 0.1f : (CurrentClass == HeroClass.Lancer ? 1.35f : 0.7f);
+                desiredVel = _attackDir * (stats.attackLungeSpeed * lungeFactor * classLunge) + _moveInput * (runSpeed * 0.25f) + _knockbackVel;
             }
             else
             {
@@ -273,25 +314,17 @@ namespace TinySwordsARPG.Player
                 desiredVel = _moveInput * speed + _knockbackVel;
             }
 
-            // Guarantee player never steps onto water even during dash or knockback
             Vector2 nextPos = _rb.position + desiredVel * Time.fixedDeltaTime;
             if (!WorldLandBounds.IsPointOnDryLand(nextPos))
             {
                 Vector2 tryX = new Vector2(nextPos.x, _rb.position.y);
                 Vector2 tryY = new Vector2(_rb.position.x, nextPos.y);
-                if (WorldLandBounds.IsPointOnDryLand(tryX))
-                {
-                    desiredVel.y = 0f;
-                }
-                else if (WorldLandBounds.IsPointOnDryLand(tryY))
-                {
-                    desiredVel.x = 0f;
-                }
+                if (WorldLandBounds.IsPointOnDryLand(tryX)) desiredVel.y = 0f;
+                else if (WorldLandBounds.IsPointOnDryLand(tryY)) desiredVel.x = 0f;
                 else
                 {
                     desiredVel = Vector2.zero;
-                    Vector2 safe = WorldLandBounds.ClampToDryLand(_rb.position);
-                    _rb.MovePosition(safe);
+                    _rb.MovePosition(WorldLandBounds.ClampToDryLand(_rb.position));
                 }
             }
 
@@ -322,7 +355,7 @@ namespace TinySwordsARPG.Player
             _isGuarding = false;
             Health.IsGuarding = false;
             _isAttacking = true;
-            _attackTimer = stats.attackDuration;
+            _attackTimer = CurrentClass == HeroClass.Archer ? 0.26f : stats.attackDuration;
 
             FaceAimDirection();
             _attackDir = _facingDir;
@@ -337,22 +370,60 @@ namespace TinySwordsARPG.Player
                 animator.SetTrigger(_comboStep == 1 ? AnimAttack1 : AnimAttack2);
             }
 
-            if (_comboStep == 1)
-                AudioManager.Instance?.PlaySlash();
+            if (CurrentClass == HeroClass.Archer)
+            {
+                AudioManager.Instance?.PlayArrow(0.95f);
+                StartCoroutine(FireArcherShotDelayed(0.08f));
+            }
             else
-                AudioManager.Instance?.PlayHeavySlash();
-
-            StartCoroutine(ApplySwordHitDelayed(_comboStep, 0.09f));
+            {
+                if (_comboStep == 1) AudioManager.Instance?.PlaySlash();
+                else AudioManager.Instance?.PlayHeavySlash();
+                StartCoroutine(ApplyMeleeHitDelayed(_comboStep, 0.09f));
+            }
         }
 
-        private IEnumerator ApplySwordHitDelayed(int step, float delay)
+        private IEnumerator FireArcherShotDelayed(float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (!Health.IsAlive) yield break;
+
+            // Also chop/mine adjacent resource nodes if standing right next to one!
+            HitAdjacentResources(1.5f);
+
+            if (playerArrowPrefab != null)
+            {
+                bool isCrit = UnityEngine.Random.value < EffectiveCritChance;
+                int dmg = Mathf.RoundToInt(EffectiveAttack1 * (isCrit ? 1.45f : 1.0f));
+                GameObject arrow = Instantiate(playerArrowPrefab, transform.position + (Vector3)(_attackDir * 0.55f) + new Vector3(0f, 0.1f, 0f), Quaternion.identity);
+                Projectile2D proj = arrow.GetComponent<Projectile2D>();
+                if (proj != null) proj.Launch(_attackDir, gameObject, dmg, 13.5f, false, hitFxPrefab);
+            }
+        }
+
+        private void HitAdjacentResources(float radius)
+        {
+            Collider2D[] hits = Physics2D.OverlapCircleAll((Vector2)transform.position + _attackDir * 0.8f, radius);
+            foreach (Collider2D col in hits)
+            {
+                ResourceNode node = col.GetComponent<ResourceNode>();
+                if (node != null && node.IsAlive)
+                {
+                    node.TakeDamage(new DamageInfo { Amount = 1, Attacker = gameObject });
+                    break;
+                }
+            }
+        }
+
+        private IEnumerator ApplyMeleeHitDelayed(int step, float delay)
         {
             yield return new WaitForSeconds(delay);
             if (!Health.IsAlive) yield break;
 
             bool isFinisher = step == 2;
-            float reach = stats.attackRange * (isFinisher ? 1.15f : 1f);
-            float radius = stats.attackRadius * (isFinisher ? 1.22f : 1f);
+            float classReach = CurrentClass == HeroClass.Lancer ? 1.45f : 1.0f;
+            float reach = stats.attackRange * classReach * (isFinisher ? 1.15f : 1f);
+            float radius = stats.attackRadius * (CurrentClass == HeroClass.Lancer ? 1.1f : 1f) * (isFinisher ? 1.22f : 1f);
             Vector2 hitCenter = (Vector2)transform.position + _attackDir * (reach * 0.65f);
 
             Collider2D[] hits = Physics2D.OverlapCircleAll(hitCenter, radius);
@@ -362,7 +433,6 @@ namespace TinySwordsARPG.Player
             {
                 if (col.gameObject == gameObject) continue;
 
-                // Hit harvestable trees & gold veins
                 ResourceNode node = col.GetComponent<ResourceNode>();
                 if (node != null && node.IsAlive)
                 {
@@ -373,9 +443,9 @@ namespace TinySwordsARPG.Player
                 EnemyBase enemy = col.GetComponent<EnemyBase>();
                 if (enemy == null || !enemy.IsAlive) continue;
 
-                bool isCrit = Random.value < EffectiveCritChance || isFinisher;
+                bool isCrit = UnityEngine.Random.value < EffectiveCritChance || isFinisher;
                 int baseDmg = (isFinisher ? stats.attack2Damage : stats.attack1Damage) + GetEquipAttack();
-                int finalDmg = Mathf.RoundToInt(baseDmg * _damageMultiplier * (isCrit ? 1.35f : 1f));
+                int finalDmg = Mathf.RoundToInt(baseDmg * _damageMultiplier * GetClassDamageMult() * (isCrit ? 1.35f : 1f));
 
                 Vector2 dir = ((Vector2)enemy.transform.position - (Vector2)transform.position).normalized;
                 if (dir.sqrMagnitude < 0.01f) dir = _attackDir;
@@ -406,13 +476,14 @@ namespace TinySwordsARPG.Player
             }
         }
 
-        private void PerformWhirlwindSkill()
+        private void PerformClassSpecialSkill()
         {
             _spinCooldownTimer = stats.spinSkillCooldown;
             _isGuarding = false;
             Health.IsGuarding = false;
             _isAttacking = true;
             _attackTimer = 0.34f;
+            FaceAimDirection();
             _attackDir = _facingDir;
 
             if (animator != null)
@@ -421,12 +492,37 @@ namespace TinySwordsARPG.Player
                 animator.SetTrigger(AnimAttack2);
             }
 
-            SpawnFx(spinExplosionFxPrefab, transform.position, 1.35f, new Color(0.75f, 0.94f, 1f, 0.92f));
+            if (CurrentClass == HeroClass.Archer && playerArrowPrefab != null)
+            {
+                // Archer Special: 5-Arrow Fan Volley!
+                AudioManager.Instance?.PlayHeavySlash(1.0f);
+                CameraRig2D.Instance?.AddShake(0.32f);
+                int dmg = Mathf.RoundToInt((stats.spinSkillDamage * 0.72f + GetEquipAttack()) * _damageMultiplier);
+                float[] angles = { -22f, -11f, 0f, 11f, 22f };
+                foreach (float deg in angles)
+                {
+                    Vector2 dir = Quaternion.Euler(0f, 0f, deg) * _attackDir;
+                    GameObject a = Instantiate(playerArrowPrefab, transform.position + (Vector3)(dir * 0.55f), Quaternion.identity);
+                    Projectile2D p = a.GetComponent<Projectile2D>();
+                    if (p != null) p.Launch(dir, gameObject, dmg, 14.5f, false, hitFxPrefab);
+                }
+                return;
+            }
+
+            // Warrior Whirlwind / Lancer Piercing Surge
+            if (CurrentClass == HeroClass.Lancer)
+            {
+                _knockbackVel = _attackDir * 14f;
+                Health.GrantInvulnerability(0.30f);
+            }
+
+            SpawnFx(spinExplosionFxPrefab, transform.position + (CurrentClass == HeroClass.Lancer ? (Vector3)(_attackDir * 1.1f) : Vector3.zero), 1.35f, new Color(0.75f, 0.94f, 1f, 0.92f));
             AudioManager.Instance?.PlayExplosion();
             CameraRig2D.Instance?.AddShake(0.55f);
             StartCoroutine(ScalePopRoutine(1.22f, 1.22f, 0.22f));
 
-            Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, stats.spinSkillRadius);
+            Vector2 center = CurrentClass == HeroClass.Lancer ? (Vector2)transform.position + _attackDir * 1.2f : (Vector2)transform.position;
+            Collider2D[] hits = Physics2D.OverlapCircleAll(center, stats.spinSkillRadius);
             int hitCount = 0;
             foreach (Collider2D col in hits)
             {
@@ -445,7 +541,7 @@ namespace TinySwordsARPG.Player
                 Vector2 dir = ((Vector2)enemy.transform.position - (Vector2)transform.position).normalized;
                 if (dir.sqrMagnitude < 0.01f) dir = Vector2.right;
 
-                int dmg = Mathf.RoundToInt((stats.spinSkillDamage + GetEquipAttack() * 1.4f) * _damageMultiplier);
+                int dmg = Mathf.RoundToInt((stats.spinSkillDamage + GetEquipAttack() * 1.4f) * _damageMultiplier * GetClassDamageMult());
                 DamageInfo info = new DamageInfo
                 {
                     Amount = dmg,
@@ -463,24 +559,18 @@ namespace TinySwordsARPG.Player
                 }
             }
 
-            if (hitCount > 0)
-            {
-                HitStopManager.Instance?.Trigger(0.075f);
-            }
+            if (hitCount > 0) HitStopManager.Instance?.Trigger(0.075f);
         }
 
         private bool HandleParryCheck(DamageInfo info)
         {
             if (!IsInPerfectParryWindow) return false;
-
             NotifyParrySuccess(transform.position);
             if (info.Attacker != null)
             {
                 EnemyBase attackerEnemy = info.Attacker.GetComponent<EnemyBase>();
                 if (attackerEnemy != null)
-                {
                     attackerEnemy.ApplyParryStagger(stats.parryStaggerDuration, (attackerEnemy.transform.position - transform.position).normalized);
-                }
             }
             return true;
         }
@@ -539,7 +629,7 @@ namespace TinySwordsARPG.Player
 
         private void FaceAimDirection()
         {
-            if (Input.GetMouseButton(0) || Input.GetMouseButton(1))
+            if (Input.GetMouseButton(0) || Input.GetMouseButton(1) || CurrentClass == HeroClass.Archer)
             {
                 Camera cam = Camera.main;
                 if (cam != null)
@@ -554,10 +644,7 @@ namespace TinySwordsARPG.Player
                 }
             }
 
-            if (_moveInput.sqrMagnitude > 0.01f)
-            {
-                _facingDir = _moveInput.normalized;
-            }
+            if (_moveInput.sqrMagnitude > 0.01f) _facingDir = _moveInput.normalized;
         }
 
         private void UpdateVisualFacing()

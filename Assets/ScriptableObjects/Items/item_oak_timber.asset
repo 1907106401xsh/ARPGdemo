@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemId: item_oak_timber
   displayName: Oak Timber
-  description: Fresh lumber chopped in Emerald Timberwoods. Sell to Barnaby for Gold!
+  description: Fresh lumber chopped in Emerald Timberwoods. Sell to Barnaby or forge!
   category: 4
   rarity: 0
   icon: {fileID: 21300000, guid: 0b9f513f54b4ff64e86212114732e77e, type: 3}

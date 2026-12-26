@@ -13,12 +13,16 @@ namespace TinySwordsARPG.World
     {
         MerchantShop,
         SanctuaryHealer,
-        SecretDuckShrine
+        SecretDuckShrine,
+        BlacksmithForge,
+        QuestBoard,
+        BarracksRecruiter
     }
 
     public class WorldNpcInteractable : MonoBehaviour
     {
         public static WorldNpcInteractable ActiveNearbyNpc { get; private set; }
+        public static bool IsSecretDuckClaimed { get; set; }
 
         [SerializeField] private NpcRole npcRole = NpcRole.MerchantShop;
         [SerializeField] private string npcName = "Merchant Barnaby";
@@ -43,6 +47,9 @@ namespace TinySwordsARPG.World
                 case NpcRole.MerchantShop: return L10n.Get("npc_merchant_name", npcName);
                 case NpcRole.SanctuaryHealer: return L10n.Get("npc_healer_name", npcName);
                 case NpcRole.SecretDuckShrine: return L10n.Get("npc_duck_name", npcName);
+                case NpcRole.BlacksmithForge: return L10n.Get("npc_smith_name", npcName);
+                case NpcRole.QuestBoard: return L10n.Get("npc_quest_name", npcName);
+                case NpcRole.BarracksRecruiter: return L10n.Get("npc_barracks_name", npcName);
                 default: return npcName;
             }
         }
@@ -54,6 +61,9 @@ namespace TinySwordsARPG.World
                 case NpcRole.MerchantShop: return L10n.Get("npc_merchant_prompt", promptAction);
                 case NpcRole.SanctuaryHealer: return L10n.Get("npc_healer_prompt", promptAction);
                 case NpcRole.SecretDuckShrine: return L10n.Get("npc_duck_prompt", promptAction);
+                case NpcRole.BlacksmithForge: return L10n.Get("npc_smith_prompt", promptAction);
+                case NpcRole.QuestBoard: return L10n.Get("npc_quest_prompt", promptAction);
+                case NpcRole.BarracksRecruiter: return L10n.Get("npc_barracks_prompt", promptAction);
                 default: return promptAction;
             }
         }
@@ -91,14 +101,16 @@ namespace TinySwordsARPG.World
         {
             if (_healCooldown > 0f) _healCooldown -= Time.deltaTime;
 
-            if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || PlayerController.Instance == null)
+            bool modalOpen = (InventoryShopUI.Instance != null && InventoryShopUI.Instance.IsAnyOpen) ||
+                             (ExtraSystemsUI.Instance != null && ExtraSystemsUI.Instance.IsAnyOpen);
+            if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing || PlayerController.Instance == null || modalOpen)
             {
                 if (_promptBadge != null) _promptBadge.SetActive(false);
                 if (ActiveNearbyNpc == this) ActiveNearbyNpc = null;
                 return;
             }
 
-            if (npcRole == NpcRole.SecretDuckShrine && _claimedSecret)
+            if (npcRole == NpcRole.SecretDuckShrine && (_claimedSecret || IsSecretDuckClaimed))
             {
                 if (_promptBadge != null) _promptBadge.SetActive(false);
                 if (ActiveNearbyNpc == this) ActiveNearbyNpc = null;
@@ -151,8 +163,9 @@ namespace TinySwordsARPG.World
                     break;
 
                 case NpcRole.SecretDuckShrine:
-                    if (_claimedSecret) return;
+                    if (_claimedSecret || IsSecretDuckClaimed) return;
                     _claimedSecret = true;
+                    IsSecretDuckClaimed = true;
                     GameManager.Instance?.AddGold(120);
                     if (secretRewardItem != null)
                     {
@@ -161,6 +174,19 @@ namespace TinySwordsARPG.World
                     AudioManager.Instance?.PlayLevelUp();
                     FloatingDamageText.Spawn(transform.position + new Vector3(0f, 1.0f, 0f), L10n.Get("fx_lucky_duck"), new Color(1f, 0.92f, 0.28f), 1.25f);
                     if (_promptBadge != null) _promptBadge.SetActive(false);
+                    SaveSystem.Instance?.SaveGame(silent: true);
+                    break;
+
+                case NpcRole.BlacksmithForge:
+                    ExtraSystemsUI.Instance?.OpenForge();
+                    break;
+
+                case NpcRole.QuestBoard:
+                    ExtraSystemsUI.Instance?.OpenQuests();
+                    break;
+
+                case NpcRole.BarracksRecruiter:
+                    ExtraSystemsUI.Instance?.OpenBarracks();
                     break;
             }
         }

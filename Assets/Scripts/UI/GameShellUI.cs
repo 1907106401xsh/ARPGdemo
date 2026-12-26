@@ -46,10 +46,12 @@ namespace TinySwordsARPG.UI
 
         [Header("Buttons")]
         [SerializeField] private Button startButton;
+        [SerializeField] private Button continueSaveButton;
         [SerializeField] private Button titleSettingsButton;
         [SerializeField] private Button titleLangQuickButton;
         [SerializeField] private Text titleLangQuickLabel;
         [SerializeField] private Button resumeButton;
+        [SerializeField] private Button pauseSaveButton;
         [SerializeField] private Button pauseSettingsButton;
         [SerializeField] private Button pauseRestartButton;
         [SerializeField] private Button pauseTitleButton;
@@ -69,8 +71,8 @@ namespace TinySwordsARPG.UI
             Button resPrev, Button resNext, Text resVal,
             Button fpsPrev, Button fpsNext, Text fpsVal,
             Slider musicSld, Slider sfxSld, Text musicTxt, Text sfxTxt,
-            Button startBtn, Button titleSetBtn, Button titleLangBtn, Text titleLangLbl,
-            Button resumeBtn, Button pauseSetBtn, Button pauseRestartBtn, Button pauseTitleBtn, Button setBackBtn,
+            Button startBtn, Button continueSaveBtn, Button titleSetBtn, Button titleLangBtn, Text titleLangLbl,
+            Button resumeBtn, Button pauseSaveBtn, Button pauseSetBtn, Button pauseRestartBtn, Button pauseTitleBtn, Button setBackBtn,
             Button endRestartBtn, Button endTitleBtn)
         {
             titlePanel = title;
@@ -103,10 +105,12 @@ namespace TinySwordsARPG.UI
             musicValText = musicTxt;
             sfxValText = sfxTxt;
             startButton = startBtn;
+            continueSaveButton = continueSaveBtn;
             titleSettingsButton = titleSetBtn;
             titleLangQuickButton = titleLangBtn;
             titleLangQuickLabel = titleLangLbl;
             resumeButton = resumeBtn;
+            pauseSaveButton = pauseSaveBtn;
             pauseSettingsButton = pauseSetBtn;
             pauseRestartButton = pauseRestartBtn;
             pauseTitleButton = pauseTitleBtn;
@@ -118,9 +122,11 @@ namespace TinySwordsARPG.UI
         private void Start()
         {
             if (startButton != null) startButton.onClick.AddListener(OnStartClicked);
+            if (continueSaveButton != null) continueSaveButton.onClick.AddListener(OnContinueSaveClicked);
             if (titleSettingsButton != null) titleSettingsButton.onClick.AddListener(() => OpenSettings(true));
             if (titleLangQuickButton != null) titleLangQuickButton.onClick.AddListener(OnToggleLanguageClicked);
             if (resumeButton != null) resumeButton.onClick.AddListener(() => GameManager.Instance?.ResumeGame());
+            if (pauseSaveButton != null) pauseSaveButton.onClick.AddListener(() => SaveSystem.Instance?.SaveGame(silent: false));
             if (pauseSettingsButton != null) pauseSettingsButton.onClick.AddListener(() => OpenSettings(false));
             if (pauseRestartButton != null) pauseRestartButton.onClick.AddListener(() => GameManager.Instance?.RestartRun());
             if (pauseTitleButton != null) pauseTitleButton.onClick.AddListener(() => GameManager.Instance?.ReturnToTitle());
@@ -173,6 +179,8 @@ namespace TinySwordsARPG.UI
                 OpenWorldDirector.Instance.OnZoneChanged += HandleZoneChanged;
                 OpenWorldDirector.Instance.OnMilestoneBanner += HandleWorldMilestone;
             }
+            if (QuestSystem.Instance != null) QuestSystem.Instance.OnQuestBanner += HandleWorldMilestone;
+            if (SaveSystem.Instance != null) SaveSystem.Instance.OnSaveFeedback += HandleWorldMilestone;
 
             if (DisplaySettingsManager.Instance != null)
             {
@@ -200,6 +208,8 @@ namespace TinySwordsARPG.UI
                 OpenWorldDirector.Instance.OnZoneChanged -= HandleZoneChanged;
                 OpenWorldDirector.Instance.OnMilestoneBanner -= HandleWorldMilestone;
             }
+            if (QuestSystem.Instance != null) QuestSystem.Instance.OnQuestBanner -= HandleWorldMilestone;
+            if (SaveSystem.Instance != null) SaveSystem.Instance.OnSaveFeedback -= HandleWorldMilestone;
             if (DisplaySettingsManager.Instance != null)
             {
                 DisplaySettingsManager.Instance.OnDisplaySettingsChanged -= RefreshSettingsLabels;
@@ -282,16 +292,23 @@ namespace TinySwordsARPG.UI
         private void OnStartClicked()
         {
             AudioManager.Instance?.PlayUIClick();
-            StartCoroutine(TransitionToPlayRoutine());
+            StartCoroutine(TransitionToPlayRoutine(loadSave: false));
         }
 
-        private IEnumerator TransitionToPlayRoutine()
+        private void OnContinueSaveClicked()
+        {
+            AudioManager.Instance?.PlayUIClick();
+            StartCoroutine(TransitionToPlayRoutine(loadSave: true));
+        }
+
+        private IEnumerator TransitionToPlayRoutine(bool loadSave)
         {
             if (transitionFadeOverlay != null)
             {
                 yield return FadeOverlayRoutine(0f, 0.85f, 0.18f);
             }
-            GameManager.Instance?.StartRun();
+            if (loadSave) GameManager.Instance?.ContinueSavedRun();
+            else GameManager.Instance?.StartRun();
             if (transitionFadeOverlay != null)
             {
                 yield return FadeOverlayRoutine(0.85f, 0f, 0.25f);
@@ -333,6 +350,7 @@ namespace TinySwordsARPG.UI
         private void HandleStateChanged(GameState state)
         {
             if (titlePanel != null) titlePanel.SetActive(state == GameState.Title);
+            if (continueSaveButton != null) continueSaveButton.gameObject.SetActive(state == GameState.Title && SaveSystem.HasSaveFile);
             if (pausePanel != null) pausePanel.SetActive(state == GameState.Paused);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (endPanel != null) endPanel.SetActive(state == GameState.Won || state == GameState.Lost);
